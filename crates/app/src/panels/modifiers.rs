@@ -1,7 +1,8 @@
+use super::section::heading;
 use crate::editor::Editor;
 use crate::i18n::I18n;
 use crate::icons::Icon;
-use crate::widgets::{inset, number, row, small_icon_button, title, vector};
+use crate::widgets::{inset, number, row, small_icon_button, vector};
 use eframe::egui::{self, Ui};
 use polyonga_core::geometry::{Axis, BooleanOp, Modifier};
 use polyonga_core::{Object, ObjectModifier, Session};
@@ -13,19 +14,26 @@ enum Change {
 
 pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Object) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
+    let mut is_open = true;
     ui.horizontal(|ui| {
-        ui.label(title(i18n.t("prop.modifiers")));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.menu_button(i18n.t("modifier.add"), |ui| {
                 for modifier in Modifier::all() {
                     if ui.button(i18n.sub("modifier", modifier.kind())).clicked() {
                         object.modifiers.push(ObjectModifier::Geometry(modifier));
+                        ed.settings.closed.remove("prop.modifiers");
                         ui.close();
                     }
                 }
             });
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                is_open = heading(ui, ed, "prop.modifiers");
+            });
         });
     });
+    if !is_open {
+        return;
+    }
     let count = object.modifiers.len();
     let mut change = None;
     let mut release = None;

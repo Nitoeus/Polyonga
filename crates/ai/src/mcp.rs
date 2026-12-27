@@ -1,4 +1,4 @@
-//! MCP server for Claude Code and other clients, started with `polyonga mcp`.
+//! MCP server for any AI program that supports it, started with `polyonga mcp`.
 
 use crate::tools::{ToolOutput, Toolbox, definitions};
 use crate::{SharedSession, live};

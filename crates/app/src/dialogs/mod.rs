@@ -1,5 +1,6 @@
 //! Windows that ask or tell something.
 
+pub mod ai;
 mod help;
 mod settings;
 
@@ -10,6 +11,7 @@ use crate::recovery::Recovery;
 use crate::theme::Theme;
 use crate::updater::Updater;
 use crate::widgets::{primary_button, row, text_field};
+use ai::AiDialog;
 use eframe::egui::{self, Align, Button, Id, Layout, Modal, RichText, Ui, vec2};
 use polyonga_core::{Document, Session};
 use polyonga_render::Renderer;
@@ -32,6 +34,7 @@ pub enum Dialog {
     SavePart { kit: String, name: String },
     Picture(Box<PictureDialog>),
     Settings,
+    Ai(Box<AiDialog>),
     Help,
 }
 
@@ -103,6 +106,7 @@ pub fn show(
             Dialog::SavePart { kit, name } => save_part(ui, ed, session, kit, name),
             Dialog::Picture(picture) => picture.show(ui, ed, session, renderer),
             Dialog::Settings => settings::show(ui, ed, updater),
+            Dialog::Ai(dialog) => dialog.show(ui, ed),
             Dialog::Help => help::show(ui, ed),
         };
     });

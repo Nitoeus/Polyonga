@@ -4,9 +4,10 @@
 
 ## Pencere
 
-- **Sol:** parçalar, şekiller, sahnedeki nesneler ve yapay zeka asistanı. Kenardaki simgeler aralarında geçiş yapar.
+- **Sol:** parçalar, şekiller, sahnedeki nesneler ve yapay zeka asistanı. Kenardaki düğmeler aralarında geçiş yapar.
 - **Orta:** 3D görünüm; üstünde araçlar, altında renkler.
-- **Sağ:** seçili olanın ayarları.
+- **Sağ:** seçili olanın ayarları. Panel seçim yapınca açılır; bölümleri katlanır, adın yanındaki düğme paneli gizler.
+- **Seçimin üstü:** çoğalt, zemine indir, odaklan ve sil.
 
 Görünüm menüsündeki **Kontroller**, fareyi ve bütün tuşları gösterir.
 
@@ -78,27 +79,39 @@ Kaydedilmemiş iş her 45 saniyede bir kurtarma dosyasına kopyalanır. Program 
 
 ## Yapay zeka ile modelleme
 
-### Claude Code
+Hepsi ayarlardaki **Yapay zeka ayarları** düğmesinde veya sohbetteki ayar düğmesindedir.
 
-API anahtarı gerekmez. Polyonga'yı kendi yoluyla bir kez tanıtın; aşağıdaki, kurulumun kullandığı yoldur:
+### Başka programlar, MCP ile
 
-```powershell
-claude mcp add --scope user polyonga -- "$env:LOCALAPPDATA\Programs\Polyonga\polyonga.exe" mcp
-```
+API anahtarı gerekmez; program, oradaki mevcut hesabınızı kullanır. **Programlar (MCP)** sekmesinde Claude Code, Claude Desktop, ChatGPT ve Codex, Google Antigravity, Gemini CLI, Cursor veya VS Code'un yanındaki **Bağla**'ya basın. Sonra o programı yeniden başlatın. Polyonga onun ayarlarına tek bir kayıt ekler ve eski dosyayı önce `*.polyonga-backup` olarak kopyalar.
 
-Sonra bir model isteyin, örneğin "Polyonga'da low poly ahşap bir ev yap". Değişiklikler açık pencerede görünür ve kendi yaptıklarınız gibi geri alınır. Pencere açık değilse Claude bellekteki bir projede çalışır ve onu dosyaya kaydeder.
+Yerel MCP sunucusu destekleyen diğer programlar için **MCP kaydını kopyala**'ya basıp ayarlarına yapıştırın. chatgpt.com gibi siteler yerel sunucuya ulaşamaz.
 
-Claude dosya da açabilir, kaydedebilir ve dışa aktarabilir. Var olan bir dosyanın üstüne yazmadan veya kaydedilmemiş değişiklikleri bırakmadan önce size sorması gerekir; ama bu, yapay zekaya verilmiş bir kuraldır, kilit değildir. **Claude Code açık projeyi düzenleyebilsin** ayarı pencereyle bağlantıyı kapatır.
+Sonra bir model isteyin, örneğin "Polyonga'da low poly ahşap bir ev yap". Değişiklikler açık pencerede görünür ve kendi yaptıklarınız gibi geri alınır. Pencere açık değilse yapay zeka bellekteki bir projede çalışır ve onu dosyaya kaydeder.
+
+Bu programlar dosya da açabilir, kaydedebilir ve dışa aktarabilir. Yapay zekanın var olan bir dosyanın üstüne yazmadan veya kaydedilmemiş değişiklikleri bırakmadan önce size sorması gerekir; ama bu, ona verilmiş bir kuraldır, kilit değildir. **Yapay zeka programları açık projeyi düzenleyebilsin** ayarı pencereyle bağlantıyı kapatır.
 
 ### Penceredeki asistan
 
-Sohbet, Claude aboneliğinden ayrı ücretlendirilen Claude API'yi kullanır. Anthropic'in `ant` programıyla oturum açın ya da anahtarı ortam değişkenine veya `%APPDATA%\polyonga\.env` dosyasına koyun:
+Yapay zekayı sohbetin üstünden seçin. Değiştirmek, aynı proje hakkında yeni bir konuşma başlatır.
 
-```powershell
-ant auth login   # veya ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
+| Yapay zeka | Anahtar |
+|---|---|
+| Claude | `ANTHROPIC_API_KEY` veya `ant auth login` ile oturum |
+| Gemini | `GEMINI_API_KEY` |
+| ChatGPT | `OPENAI_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+| DeepSeek | `DEEPSEEK_API_KEY` |
+| Mistral | `MISTRAL_API_KEY` |
+| Ollama | Gerekmez, bilgisayarınızda çalışır |
 
-Claude Opus 5.6 kullanılır; Anthropic bu modelin verilerini 30 gün saklar. Bir güvenlik filtresi isteği yanlışlıkla durdurursa başka bir Claude modeli cevap verir.
+**Anahtar dosyasını aç**, anahtarın yazılacağı `%APPDATA%\polyonga\.env` dosyasını açar; ortam değişkenleri de olur. API anahtarları aboneliklerden ayrı ücretlendirilir. **Kullanılabilir modelleri göster**, anahtarınızın kullanabildiklerini listeler; yeni bir model için Polyonga'yı güncellemek gerekmez.
+
+**Başka yapay zeka ekle**, OpenAI uyumlu adresi olan her servisi kabul eder; örneğin `http://localhost:1234/v1` adresindeki LM Studio. Model araç kullanımını desteklemelidir. Resim göremiyorsa önizleme olmadan çalışır.
+
+Küçük yerel modeller modelleme için çoğu zaman zayıftır. Ollama'da bağlam uzunluğunu da artırın, örneğin `OLLAMA_CONTEXT_LENGTH=32768` ile; araçlar kısa bağlama sığmaz.
+
+Claude için Claude Opus 5.6 kullanılır; Anthropic bu modelin verilerini 30 gün saklar. Bir güvenlik filtresi isteği yanlışlıkla durdurursa başka bir Claude modeli cevap verir.
 
 ## Ayarlar ve klasörler
 

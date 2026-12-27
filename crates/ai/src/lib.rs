@@ -2,6 +2,7 @@
 //! user interface, so every AI edit can be inspected, changed and undone by hand.
 
 pub mod chat;
+pub mod connect;
 pub mod live;
 pub mod mcp;
 pub mod tools;

@@ -1,6 +1,8 @@
+use polyonga_ai::chat::AiSettings;
 use polyonga_core::Lang;
 use polyonga_core::paths::{data_dir, write_atomic};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// Projects in the menu of recent files.
@@ -19,7 +21,13 @@ pub struct Settings {
     pub angle: f32,
     /// Lets `polyonga mcp` control the open editor.
     pub live: bool,
+    /// Which AI answers in the chat.
+    pub ai: AiSettings,
     pub check_updates: bool,
+    /// Shows the settings of the selected objects.
+    pub inspector: bool,
+    /// Groups of settings that the user closed.
+    pub closed: BTreeSet<String>,
     pub skipped_version: String,
     /// Projects that were open last, newest first.
     pub recent: Vec<PathBuf>,
@@ -37,7 +45,10 @@ impl Default for Settings {
             grid: 0.25,
             angle: 15.0,
             live: true,
+            ai: AiSettings::default(),
             check_updates: true,
+            inspector: true,
+            closed: BTreeSet::new(),
             skipped_version: String::new(),
             recent: Vec::new(),
             window: None,

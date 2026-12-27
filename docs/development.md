@@ -45,7 +45,7 @@ Dependencies between the crates only point downwards:
 | Crate | Responsibility |
 |---|---|
 | `app` | The window: view, panels, dialogs, settings and updates |
-| `ai` | Tools for the AI, the MCP server, the connection to an open window, and the chat |
+| `ai` | Tools for the AI, the MCP server, the connection to an open window, connecting other AI programs, and the chat |
 | `render` | Draws the scene and finds what is below the pointer |
 | `export` | Writes GLB, OBJ, STL and PNG, reads OBJ |
 | `core` | Projects, undo, palettes, part kits and files |
@@ -59,6 +59,7 @@ Buttons, menus and shortcuts all create an `Action`, which runs at the end of th
 
 - **Part:** describe it in a file of `assets/kits`. Saving a part in the program writes the same format.
 - **Shape or modifier:** add it to `Shape` or `Modifier` in `geometry`, its settings to `panels/shape_params.rs` or `panels/modifiers.rs`, and its texts to both languages. The tests check that every one builds a closed mesh and has its texts.
+- **AI service or program:** add the service to `ai/src/chat/providers.rs`, or the program with its settings file to `ai/src/connect/mod.rs`.
 - **AI tool:** describe it in `ai/src/tools/schema.rs` and run it in `ai/src/tools/mod.rs`.
 
 ## Releasing

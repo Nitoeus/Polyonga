@@ -1,7 +1,8 @@
-use super::buttons;
+use super::ai::{AiDialog, AiTab};
+use super::{Dialog, buttons};
 use crate::editor::Editor;
 use crate::updater::Updater;
-use crate::widgets::{card, check, number, row, tabs, title};
+use crate::widgets::{card, check, number, row, tabs, title, wide_button};
 use eframe::egui::{self, RichText, Ui};
 use polyonga_core::Lang;
 pub fn show(ui: &mut Ui, ed: &mut Editor, updater: &mut Updater) -> bool {
@@ -27,8 +28,10 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, updater: &mut Updater) -> bool {
         });
         card(ui, &theme, |ui| {
             ui.label(title(i18n.t("settings.ai")));
-            check(ui, &theme, &mut s.live, i18n.t("settings.live"));
-            ui.label(RichText::new(i18n.t("settings.live_hint")).small().weak());
+            ui.label(RichText::new(i18n.t("settings.ai_hint")).small().weak());
+            if wide_button(ui, i18n.t("settings.ai_open")).clicked() {
+                ed.dialog = Some(Dialog::Ai(Box::new(AiDialog::new(AiTab::Assistant))));
+            }
         });
         card(ui, &theme, |ui| {
             ui.label(title(i18n.t("settings.updates")));

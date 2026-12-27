@@ -58,7 +58,7 @@ Oyun motorları için GLB, ayrıca OBJ, 3D baskı için STL ya da 16 yöne kadar
 
 ### Yapay zeka ile modelleme
 
-[Claude Code](https://code.claude.com), açık pencerede gözünüzün önünde model kurabilir; her adımı geri alınabilir. Programın içindeki sohbet aynı işi Claude API ile yapar. İkisi de isteğe bağlıdır.
+İstediğiniz yapay zekayı kullanın. Claude Code, ChatGPT, Antigravity, Cursor ve MCP destekleyen her program, açık pencerede gözünüzün önünde model kurabilir; her adımı geri alınabilir. Programın içindeki sohbet aynı işi Claude, Gemini, ChatGPT, Ollama ile yerel modeller veya OpenAI uyumlu herhangi bir servisle yapar. İkisi de isteğe bağlıdır.
 
 Bütün ayrıntılar **[kılavuzda](docs/guide.tr.md)**.
 
@@ -98,9 +98,9 @@ Polyonga açılırken GitHub'da yeni sürüm olup olmadığına bakar ve yalnız
 ## Güvenlik ve gizlilik
 
 - Hesap ve izleme yoktur. Modelleriniz bilgisayarınızda kalır.
-- Polyonga internete iki iş için bağlanır: GitHub'da güncelleme aramak ve kullanırsanız sohbet. Sohbet; mesajlarınızı, projenin içeriğini ve önizleme resimlerini Anthropic'in Claude API'sine gönderir.
-- Claude Code yalnızca bu bilgisayar üzerinden, her açılışta değişen gizli bir anahtarla bağlanır. Ayarlardan kapatılabilir.
-- API anahtarı isteğe bağlıdır; yalnızca ortam değişkeninden veya `.env` dosyasından okunur. Polyonga onu hiçbir yere kaydetmez.
+- Polyonga internete iki iş için bağlanır: GitHub'da güncelleme aramak ve kullanırsanız sohbet. Sohbet; mesajlarınızı, projenin içeriğini ve önizleme resimlerini seçtiğiniz yapay zeka servisine gönderir; yerel modelde bilgisayarınızda kalırlar.
+- Yapay zeka programları yalnızca bu bilgisayar üzerinden, her açılışta değişen gizli bir anahtarla bağlanır. Ayarlardan kapatılabilir. Bir programı bağlamak, yedek aldıktan sonra onun ayarlarına bir kayıt ekler.
+- API anahtarları isteğe bağlıdır; yalnızca ortam değişkeninden veya sizin doldurduğunuz `.env` dosyasından okunur ve yalnızca kendi servislerine gönderilir.
 - Ayarlar, kendi paketleriniz ve kaydedilmemiş işin bir kopyası `%APPDATA%\polyonga` klasöründedir; **şifrelenmez**.
 
 ## Derleme

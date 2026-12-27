@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | Bölüm | Sorumluluk |
 |---|---|
 | `app` | Pencere: görünüm, paneller, iletişim kutuları, ayarlar ve güncelleme |
-| `ai` | Yapay zekanın araçları, MCP sunucusu, açık pencereyle bağlantı ve sohbet |
+| `ai` | Yapay zekanın araçları, MCP sunucusu, açık pencereyle bağlantı, diğer yapay zeka programlarını bağlama ve sohbet |
 | `render` | Sahneyi çizer, farenin altındakini bulur |
 | `export` | GLB, OBJ, STL ve PNG yazar, OBJ okur |
 | `core` | Projeler, geri alma, paletler, parça paketleri ve dosyalar |
@@ -59,6 +59,7 @@ Düğmeler, menüler ve kısayollar bir `Action` oluşturur; bu, karenin sonunda
 
 - **Parça:** `assets/kits` içindeki bir dosyada tanımlayın. Programda kaydedilen parça da aynı biçimdedir.
 - **Şekil veya değiştirici:** `geometry` içindeki `Shape` veya `Modifier` türüne, ayarlarını `panels/shape_params.rs` veya `panels/modifiers.rs` dosyasına, metinlerini iki dile ekleyin. Testler her birinin kapalı bir model kurduğunu ve metinlerinin bulunduğunu denetler.
+- **Yapay zeka servisi veya programı:** servisi `ai/src/chat/providers.rs` dosyasına, programı ayar dosyasıyla birlikte `ai/src/connect/mod.rs` dosyasına ekleyin.
 - **Yapay zeka aracı:** `ai/src/tools/schema.rs` içinde tanımlayın, `ai/src/tools/mod.rs` içinde çalıştırın.
 
 ## Yeni sürüm

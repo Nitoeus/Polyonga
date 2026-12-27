@@ -1,13 +1,17 @@
-//! Conversation with Claude, which edits the open project.
+//! Conversation with the chosen AI, which edits the open project.
 
+use crate::ai_access::Access;
+use crate::dialogs::Dialog;
+use crate::dialogs::ai::{AiDialog, AiTab, picker};
 use crate::editor::Editor;
 use crate::icons::Icon;
+use crate::system;
 use crate::theme::RADIUS;
-use crate::widgets::{icon_button, name, primary_button};
+use crate::widgets::{accent_button, card, icon_button, name, primary_button, title, wide_button};
 use eframe::egui::{
     Align, Button, Color32, Frame, Id, Key, Layout, Modifiers, RichText, ScrollArea, TextEdit, Ui, vec2,
 };
-use polyonga_ai::chat::{Chat, ChatEvent};
+use polyonga_ai::chat::{Chat, ChatEvent, Provider, prepare_key_file};
 
 #[derive(Clone, Copy, PartialEq)]
 enum From {
@@ -20,9 +24,12 @@ enum From {
 #[derive(Default)]
 pub struct ChatPanel {
     chat: Option<Chat>,
+    /// The service that answers in `chat`.
+    provider: Option<Provider>,
     messages: Vec<(From, String)>,
     input: String,
     is_busy: bool,
+    access: Access,
 }
 
 const EXAMPLES: [&str; 3] = ["chat.example1", "chat.example2", "chat.example3"];
@@ -54,12 +61,15 @@ impl ChatPanel {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, ed: &mut Editor, start: impl FnOnce() -> Result<Chat, String>) {
+    pub fn show(&mut self, ui: &mut Ui, ed: &mut Editor, start: impl FnOnce(Provider) -> Result<Chat, String>) {
         self.receive(ed);
         let (i18n, theme) = (ed.i18n(), ed.theme());
         ui.horizontal(|ui| {
             ui.heading(i18n.t("chat.title"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icon_button(ui, &theme, Icon::Settings, i18n.t("settings.ai_open"), false).clicked() {
+                    ed.dialog = Some(Dialog::Ai(Box::new(AiDialog::new(AiTab::Assistant))));
+                }
                 if !self.messages.is_empty()
                     && !self.is_busy
                     && icon_button(ui, &theme, Icon::Plus, i18n.t("chat.new"), false).clicked()
@@ -68,6 +78,11 @@ impl ChatPanel {
                 }
             });
         });
+        let width = ui.available_width();
+        ui.add_enabled_ui(!self.is_busy, |ui| picker(ui, ed, width));
+        if self.chat.is_none() {
+            self.setup(ui, ed);
+        }
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             let mut send = false;
             let size = vec2(ui.available_width(), 30.0);
@@ -101,6 +116,36 @@ impl ChatPanel {
         });
     }
 
+    /// Shows the missing step, if there is one, before the user writes a message.
+    fn setup(&mut self, ui: &mut Ui, ed: &mut Editor) {
+        let (i18n, theme) = (ed.i18n(), ed.theme());
+        let provider = ed.settings.ai.current();
+        let needs_key = !self.access.check(&provider);
+        if !needs_key && !provider.model.trim().is_empty() {
+            return;
+        }
+        card(ui, &theme, |ui| {
+            ui.label(title(i18n.t("chat.setup")));
+            let size = vec2(ui.available_width(), 30.0);
+            if needs_key {
+                ui.label(i18n.t("settings.key_missing").replace("{key}", &provider.key_name));
+                if ui.add_sized(size, accent_button(&theme, i18n.t("settings.open_keys"))).clicked() {
+                    let result = prepare_key_file(&provider.key_name).and_then(|path| system::edit_text(&path));
+                    ed.report(result);
+                }
+            } else {
+                ui.label(i18n.t("chat.need_model").replace("{name}", &provider.name));
+                if ui.add_sized(size, accent_button(&theme, i18n.t("chat.pick_model"))).clicked() {
+                    ed.dialog = Some(Dialog::Ai(Box::new(AiDialog::new(AiTab::Assistant))));
+                }
+            }
+            ui.label(RichText::new(i18n.t("chat.or_program")).small().weak());
+            if wide_button(ui, i18n.t("chat.connect_program")).clicked() {
+                ed.dialog = Some(Dialog::Ai(Box::new(AiDialog::new(AiTab::Programs))));
+            }
+        });
+    }
+
     fn history(&mut self, ui: &mut Ui, ed: &Editor) {
         let (i18n, theme) = (ed.i18n(), ed.theme());
         ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show(ui, |ui| {
@@ -129,14 +174,26 @@ impl ChatPanel {
         });
     }
 
-    fn send(&mut self, ed: &Editor, start: impl FnOnce() -> Result<Chat, String>) {
+    fn send(&mut self, ed: &Editor, start: impl FnOnce(Provider) -> Result<Chat, String>) {
         let prompt = self.input.trim().to_owned();
+        let provider = ed.settings.ai.current();
+        if self.provider.as_ref().is_some_and(|p| *p != provider) {
+            // Another AI cannot continue the conversation, but it sees the project.
+            self.chat = None;
+            self.provider = None;
+            if !self.messages.is_empty() {
+                let text = ed.i18n().t("chat.switched").replace("{name}", &provider.name);
+                self.messages.push((From::Tool, text));
+            }
+        }
         if self.chat.is_none() {
-            match start() {
-                Ok(chat) => self.chat = Some(chat),
+            match start(provider.clone()) {
+                Ok(chat) => {
+                    self.chat = Some(chat);
+                    self.provider = Some(provider);
+                }
                 Err(e) => {
-                    let help = format!("{}\n\n{e}", ed.i18n().t("chat.no_key"));
-                    self.messages.push((From::Problem, help));
+                    self.messages.push((From::Problem, ed.i18n().error(&e)));
                     return;
                 }
             }

@@ -1,6 +1,7 @@
 //! The Polyonga editor.
 
 pub mod actions;
+mod ai_access;
 pub mod app;
 pub mod dialogs;
 pub mod draw2d;

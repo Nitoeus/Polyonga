@@ -4,9 +4,10 @@
 
 ## The window
 
-- **Left:** parts, shapes, the objects of the scene, and the AI assistant. The icons at the edge switch between them.
+- **Left:** parts, shapes, the objects of the scene, and the AI assistant. The buttons at the edge switch between them.
 - **Middle:** the 3D view, with the tools above and the colors below.
-- **Right:** the settings of what is selected.
+- **Right:** the settings of what is selected. The panel appears with a selection; its groups fold, and the button next to the name hides it.
+- **Above the selection:** duplicate, drop to ground, focus and delete.
 
 View, **Controls** lists the mouse and all keys.
 
@@ -78,27 +79,39 @@ Every 45 seconds, unsaved work is copied to a recovery file. After a crash, Poly
 
 ## Modeling with AI
 
-### Claude Code
+Everything is in the settings under **AI settings**, or behind the settings button in the chat.
 
-This needs no API key. Register Polyonga once, with the path of your copy; this is the path of the installer:
+### Other programs, through MCP
 
-```powershell
-claude mcp add --scope user polyonga -- "$env:LOCALAPPDATA\Programs\Polyonga\polyonga.exe" mcp
-```
+This needs no API key; the program uses the account you already have there. Open **Programs (MCP)** and press **Connect** next to Claude Code, Claude Desktop, ChatGPT and Codex, Google Antigravity, Gemini CLI, Cursor or VS Code. Then restart that program. Polyonga adds one entry to its settings and first copies the old file to `*.polyonga-backup`.
 
-Then ask for a model, for example "build a low poly wooden house in Polyonga". Changes appear in the open window and can be undone like your own. Without an open window, Claude works on a project in memory and saves it to a file.
+For any other program that supports local MCP servers, press **Copy MCP entry** and paste it into its settings. Websites such as chatgpt.com cannot reach a local server.
 
-Claude can also open, save and export files. It has to ask before it replaces a file or gives up unsaved changes, but this is a rule for the AI and not a lock. The setting **Let Claude Code edit the open project** turns the connection to the window off.
+Then ask for a model, for example "build a low poly wooden house in Polyonga". Changes appear in the open window and can be undone like your own. Without an open window, the AI works on a project in memory and saves it to a file.
+
+These programs can also open, save and export files. The AI has to ask before it replaces a file or gives up unsaved changes, but this is a rule for the AI and not a lock. The setting **Let AI programs edit the open project** turns the connection to the window off.
 
 ### The assistant in the window
 
-The chat uses the Claude API, which is billed separately from a Claude subscription. Sign in with the `ant` program of Anthropic, or put a key in the environment or in `%APPDATA%\polyonga\.env`:
+Choose the AI above the chat. Changing it starts a new conversation about the same project.
 
-```powershell
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
+| AI | Key |
+|---|---|
+| Claude | `ANTHROPIC_API_KEY`, or a sign-in with `ant auth login` |
+| Gemini | `GEMINI_API_KEY` |
+| ChatGPT | `OPENAI_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+| DeepSeek | `DEEPSEEK_API_KEY` |
+| Mistral | `MISTRAL_API_KEY` |
+| Ollama | None, runs on your computer |
 
-It uses Claude Opus 5.6, for which Anthropic keeps the data for 30 days. If a safety filter stops a request by mistake, another Claude model answers.
+**Open key file** opens `%APPDATA%\polyonga\.env`, where the key belongs; environment variables work too. API keys are billed separately from subscriptions. **Show available models** lists what your key can use, so a newer model needs no update of Polyonga.
+
+**Add another AI** accepts every service with an OpenAI-compatible address, such as LM Studio at `http://localhost:1234/v1`. The model has to support tools. If it cannot see pictures, it works without previews.
+
+Small local models are often too weak for modeling. For Ollama, also raise the context length, for example with `OLLAMA_CONTEXT_LENGTH=32768`, because the tools do not fit into a short one.
+
+Claude uses Claude Opus 5.6, for which Anthropic keeps the data for 30 days. If a safety filter stops a request by mistake, another Claude model answers.
 
 ## Settings and folders
 

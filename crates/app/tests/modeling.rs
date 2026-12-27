@@ -124,6 +124,16 @@ fn copies_pastes_and_nudges() {
 }
 
 #[test]
+fn reaches_every_setting_of_a_shape() {
+    let mut ui = open();
+    place_box(&mut ui, 0.5, 0.6);
+    shot(&mut ui, "shape_settings");
+    // Hidden buttons cannot be clicked, so this only works when the panel is tall enough.
+    click(&mut ui, "Save as part");
+    assert!(ui.state().editor.dialog.is_some());
+}
+
+#[test]
 fn edits_faces() {
     let mut ui = open();
     place_box(&mut ui, 0.5, 0.6);

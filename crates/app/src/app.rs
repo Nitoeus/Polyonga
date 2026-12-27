@@ -12,7 +12,7 @@ use crate::shortcuts;
 use crate::system::Clipboard;
 use crate::thumbnails::Thumbnails;
 use crate::updater::Updater;
-use crate::viewport::Viewport;
+use crate::viewport::{View, Viewport};
 use eframe::egui::{self, Align2, CentralPanel, FontId, Frame, Panel, Rect, ViewportCommand};
 use eframe::egui_wgpu::RenderState;
 use polyonga_ai::chat::Chat;
@@ -163,8 +163,8 @@ impl App {
         Panel::top("top bar").frame(bar).exact_size(50.0).show_separator_line(false).show(ui, |ui| {
             panels::top_bar(ui, ed, session, &mut self.updater);
         });
-        let rail = Frame::new().fill(theme.rail).inner_margin(egui::Margin::symmetric(8, 12));
-        Panel::left("rail").frame(rail).exact_size(52.0).show_separator_line(false).show(ui, |ui| {
+        let rail = Frame::new().fill(theme.rail).inner_margin(egui::Margin::symmetric(5, 10));
+        Panel::left("rail").frame(rail).exact_size(74.0).show_separator_line(false).show(ui, |ui| {
             panels::rail(ui, ed);
         });
         // Leaves at least half of a small window to the 3D view.
@@ -183,19 +183,32 @@ impl App {
                 LeftTab::Scene => panels::outliner(ui, ed, session),
                 LeftTab::Chat => {
                     let repaint = ui.ctx().clone();
-                    self.chat.show(ui, ed, move || Chat::start(toolbox, move || repaint.request_repaint()));
+                    let start = move |provider| Chat::start(provider, toolbox, move || repaint.request_repaint());
+                    self.chat.show(ui, ed, start);
                 }
             }
         });
-        side(Panel::right("right").default_size(296.0)).show(ui, |ui| panels::inspector(ui, ed, session));
         let view = CentralPanel::no_frame().frame(Frame::new().fill(theme.sky));
         view.show(ui, |ui| {
             let mut rect = self.viewport.show(ui, ed, session);
-            panels::tools(ui.ctx(), ed, rect);
+            let view = View { rect, camera: ed.camera };
             let palette = panels::palette(ui.ctx(), ed, session, rect);
             rect.max.y = palette.top() - 8.0;
             hint(ui, ed, rect);
             rect.max.y -= 28.0;
+            if session.doc().objects().is_empty() && ed.placing.is_none() {
+                welcome(ui, ed, rect);
+            }
+            let mut free = rect;
+            let panel = panels::inspector(ui.ctx(), ed, session, rect);
+            if let Some(used) = panel {
+                free.max.x = used.left();
+            }
+            // The tools only move aside when the panel would cover them.
+            let is_narrow = rect.width() < panels::inspector_width(rect) * 2.0 + 340.0;
+            panels::tools(ui.ctx(), ed, if is_narrow { free } else { rect });
+            let below_tools = rect.with_min_y(rect.top() + 60.0);
+            panels::quick_bar(ui.ctx(), ed, session, &view, below_tools, panel);
             rect
         })
         .inner
@@ -228,6 +241,16 @@ impl App {
     pub fn picture(&mut self, dialog: &PictureDialog, session: &polyonga_core::Session) -> Result<Vec<u8>, String> {
         dialog.png(&mut self.editor, session, self.viewport.renderer())
     }
+}
+
+/// Tells how to begin while the project is empty.
+fn welcome(ui: &egui::Ui, ed: &Editor, rect: Rect) {
+    let (painter, theme, i18n) = (ui.painter_at(rect), ed.theme(), ed.i18n());
+    let text = format!("{}\n{}", i18n.t("hint.add"), i18n.t("hint.ai"));
+    let galley = painter.layout(text, FontId::proportional(14.0), theme.weak, (rect.width() - 40.0).min(380.0));
+    let area = Align2::CENTER_CENTER.anchor_size(rect.center(), galley.size());
+    painter.rect_filled(area.expand(12.0), 10.0, theme.sky.gamma_multiply(0.85));
+    painter.galley(area.min, galley, theme.weak);
 }
 
 /// One line about what the mouse does right now.

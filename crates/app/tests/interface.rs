@@ -147,7 +147,10 @@ fn typing_does_not_trigger_shortcuts() {
 fn panel_keeps_its_width_with_long_numbers() {
     let mut ui = open();
     village(&mut ui);
-    let width = |ui: &Ui| ui.get_by_label("3D view").rect().width();
+    let first = ui.state().shared.lock().doc().objects()[0].id;
+    ui.state().shared.lock().selection = vec![first];
+    ui.run();
+    let width = |ui: &Ui| ui.get_by_role_and_label(Role::TextInput, "Name").rect().width();
     let before = width(&ui);
     {
         let shared = ui.state().shared.clone();
@@ -160,4 +163,53 @@ fn panel_keeps_its_width_with_long_numbers() {
     }
     ui.run();
     assert_eq!(width(&ui), before);
+}
+
+#[test]
+fn keeps_the_view_still_and_offers_commands() {
+    let mut ui = open();
+    ui.get_by_role_and_label(Role::Button, "Scene");
+    village(&mut ui);
+    let view = ui.get_by_label("3D view").rect();
+    assert!(ui.query_by_role_and_label(Role::Button, "Transform").is_none(), "nothing is selected");
+    let count = object_count(&ui);
+    let first = ui.state().shared.lock().doc().objects()[0].id;
+    ui.state().shared.lock().selection = vec![first];
+    ui.run();
+    assert_eq!(ui.get_by_label("3D view").rect(), view);
+    shot(&mut ui, "selected");
+
+    click(&mut ui, "Duplicate");
+    assert!(object_count(&ui) > count);
+    click(&mut ui, "Delete");
+    assert_eq!(object_count(&ui), count);
+    assert!(ui.query_by_role_and_label(Role::Button, "Duplicate").is_none());
+
+    ui.state().shared.lock().selection = vec![first];
+    ui.run();
+    ui.get_by_label("Position X");
+    click(&mut ui, "Transform");
+    assert!(ui.query_by_label("Position X").is_none());
+    assert!(ui.state().editor.settings.closed.contains("prop.transform"));
+    click(&mut ui, "Transform");
+    ui.get_by_label("Position X");
+    click(&mut ui, "Hide properties");
+    assert!(ui.query_by_role_and_label(Role::Button, "Transform").is_none());
+    shot(&mut ui, "selected_hidden");
+    click(&mut ui, "Show properties");
+    ui.get_by_label("Position X");
+}
+
+#[test]
+fn fits_into_a_small_window() {
+    let mut ui = start(vec2(800.0, 540.0), Lang::Tr, true);
+    village(&mut ui);
+    let first = ui.state().shared.lock().doc().objects()[0].id;
+    ui.state().shared.lock().selection = vec![first];
+    ui.run();
+    shot(&mut ui, "small_selected");
+    let view = ui.get_by_label("3D view").rect();
+    for name in ["Çoğalt", "Sil", "Özellikleri gizle"] {
+        assert!(view.contains_rect(ui.get_by_role_and_label(Role::Button, name).rect()), "{name}");
+    }
 }

@@ -113,6 +113,36 @@ pub fn title(text: &str) -> RichText {
     RichText::new(text).font(bold(13.5))
 }
 
+/// Title over the available width that opens and closes what is below it.
+pub fn fold(ui: &mut Ui, theme: &Theme, text: &str, is_open: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_open, text));
+    let color = if response.hovered() { theme.accent } else { theme.text };
+    let icon = if is_open { Icon::Down } else { Icon::Right };
+    let square = egui::Rect::from_center_size(pos2(rect.left() + 7.0, rect.center().y), vec2(14.0, 14.0));
+    icon.paint_centered(ui.painter(), square, 13.0, theme.weak);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), bold(13.5), color);
+    ui.painter().galley(pos2(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    response
+}
+
+/// Icon with its name below it.
+pub fn labeled_icon_button(ui: &mut Ui, theme: &Theme, icon: Icon, text: &str, tip: &str, selected: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, tip));
+    let (fill, color) = match (selected, response.hovered()) {
+        (true, _) => (theme.accent, theme.on_accent),
+        (false, true) => (theme.hover, theme.text),
+        (false, false) => (Color32::TRANSPARENT, theme.weak),
+    };
+    ui.painter().rect_filled(rect, RADIUS, fill);
+    let square = egui::Rect::from_center_size(rect.center() - vec2(0.0, 8.0), vec2(20.0, 20.0));
+    icon.paint_centered(ui.painter(), square, 20.0, color);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(11.0), color);
+    ui.painter().galley(pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - 19.0), galley, color);
+    response.on_hover_text(tip)
+}
+
 /// Group of settings that belong together.
 pub fn card<R>(ui: &mut Ui, theme: &Theme, add: impl FnOnce(&mut Ui) -> R) -> R {
     surface(ui, theme.card, theme.field, add)
@@ -179,7 +209,7 @@ pub fn name(ui: &Ui, response: &Response, label: &str) {
 
 /// Three number fields with colored axis marks.
 pub fn vector(ui: &mut Ui, label: &str, value: &mut Vec3, speed: f64, range: RangeInclusive<f32>) -> bool {
-    row(ui, label, |ui| {
+    let fields = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.spacing_mut().button_padding.x = 4.0;
         let size = vec2(((ui.available_width() - 8.0) / 3.0).floor(), ui.spacing().interact_size.y);
@@ -197,7 +227,14 @@ pub fn vector(ui: &mut Ui, label: &str, value: &mut Vec3, speed: f64, range: Ran
             changed |= response.changed();
         }
         changed
-    })
+    };
+    // Narrow panels have no room for numbers next to the label.
+    if ui.available_width() < LABEL_WIDTH + 130.0 {
+        ui.label(RichText::new(label).weak());
+        ui.horizontal(fields).inner
+    } else {
+        row(ui, label, fields)
+    }
 }
 
 pub const AXIS_COLORS: [Color32; 3] =

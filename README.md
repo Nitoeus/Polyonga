@@ -58,7 +58,7 @@ Export GLB for game engines, OBJ, STL for 3D printing, or pictures and sprite st
 
 ### Modeling with AI
 
-[Claude Code](https://code.claude.com) can build in the open window while you watch, and every step can be undone. A chat inside the program does the same through the Claude API. Both are optional.
+Use the AI you like. Claude Code, ChatGPT, Antigravity, Cursor and any other program with MCP can build in the open window while you watch, and every step can be undone. A chat inside the program does the same with Claude, Gemini, ChatGPT, local models through Ollama, or any OpenAI-compatible service. Both are optional.
 
 Everything is described in the **[guide](docs/guide.md)**.
 
@@ -98,9 +98,9 @@ Polyonga looks for a newer version on GitHub when it starts and only tells you a
 ## Security and privacy
 
 - No account, no tracking. Your models stay on your computer.
-- Polyonga goes online for two things: to look for updates on GitHub, and for the chat if you use it. The chat sends your messages, the content of the project and preview pictures to the Claude API of Anthropic.
-- Claude Code connects through this computer only, with a secret that changes at every start. The settings can turn it off.
-- An API key is optional and is only read from the environment or from a `.env` file. Polyonga never stores it.
+- Polyonga goes online for two things: to look for updates on GitHub, and for the chat if you use it. The chat sends your messages, the content of the project and preview pictures to the AI service you chose; with a local model they stay on your computer.
+- AI programs connect through this computer only, with a secret that changes at every start. The settings can turn it off. Connecting one adds an entry to its settings after making a backup.
+- API keys are optional and only read from the environment or from a `.env` file, which you fill in yourself. They are only sent to their own service.
 - Settings, own kits and a copy of unsaved work are in `%APPDATA%\polyonga`. They are **not encrypted**.
 
 ## Building

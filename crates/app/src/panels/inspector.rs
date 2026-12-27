@@ -1,54 +1,70 @@
 use super::palette::swatch_button;
+use super::section::heading;
 use super::{mesh_panel, modifiers, shape_params};
 use crate::actions::Action;
 use crate::editor::Editor;
 use crate::icons::Icon;
-use crate::theme::bold;
-use crate::widgets::{button_pair, card, check, icon_button, text_field, title, vector, wide_button};
-use eframe::egui::{Align, Label, Layout, Popup, Rect, RichText, ScrollArea, Ui, vec2};
+use crate::theme::{GAP, bold};
+use crate::widgets::{card, check, icon_button, text_field, title, vector, wide_button};
+use eframe::egui::{
+    Align, Align2, Area, Context, Id, Label, Layout, Order, Popup, Rect, RichText, ScrollArea, Ui, vec2,
+};
 use polyonga_core::geometry::{BooleanOp, Shape};
 use polyonga_core::{Object, ObjectId, Session};
 
-pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
-    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        if ed.mesh_edit.is_some() {
-            mesh_panel::show(ui, ed, session);
+/// Width of the panel in a view of this size.
+pub fn width(view: Rect) -> f32 {
+    (view.width() * 0.42).clamp(200.0, 300.0)
+}
+
+/// Settings of the selection. Floats over the view, because a view that changes its size
+/// would move the clicked object away from the pointer. Returns the used area.
+pub fn show(ctx: &Context, ed: &mut Editor, session: &mut Session, view: Rect) -> Option<Rect> {
+    if session.selection.is_empty() && ed.mesh_edit.is_none() {
+        return None;
+    }
+    let (i18n, theme) = (ed.i18n(), ed.theme());
+    let area = Area::new(Id::unique("inspector")).order(Order::Middle).pivot(Align2::RIGHT_TOP);
+    let area = area.fixed_pos(view.right_top() + vec2(-GAP, GAP)).show(ctx, |ui| {
+        // Editing points and faces needs its tools, so they are always shown.
+        if !ed.settings.inspector && ed.mesh_edit.is_none() {
+            theme.float_frame().inner_margin(4).show(ui, |ui| {
+                if icon_button(ui, &theme, Icon::Panel, i18n.t("view.show_panel"), false).clicked() {
+                    ed.settings.inspector = true;
+                }
+            });
             return;
         }
-        match session.selection[..] {
-            [] => empty(ui, ed),
-            [id] => single(ui, ed, session, id),
-            _ => several(ui, ed, session),
-        }
+        theme.float_frame().inner_margin(10).show(ui, |ui| {
+            ui.set_width(width(view) - 20.0);
+            let height = (view.height() - GAP * 2.0 - 20.0).max(80.0);
+            // Without the smallest height, the panel could never grow beyond its last size.
+            ScrollArea::vertical().auto_shrink([false, true]).max_height(height).min_scrolled_height(height).show(
+                ui,
+                |ui| {
+                    if ed.mesh_edit.is_some() {
+                        mesh_panel::show(ui, ed, session);
+                        return;
+                    }
+                    match session.selection[..] {
+                        [] => {}
+                        [id] => single(ui, ed, session, id),
+                        _ => several(ui, ed, session),
+                    }
+                },
+            );
+        });
     });
+    Some(area.response.rect)
 }
 
-fn empty(ui: &mut Ui, ed: &Editor) {
-    let (i18n, theme) = (ed.i18n(), ed.theme());
-    ui.add_space(ui.available_height() * 0.28);
-    ui.vertical_centered(|ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), eframe::egui::Sense::hover());
-        Icon::Shape.paint_centered(ui.painter(), rect, 40.0, theme.weak.gamma_multiply(0.6));
-        ui.add_space(6.0);
-        ui.label(RichText::new(i18n.t("hint.none")).font(bold(15.0)));
-        for key in ["hint.select", "hint.add", "hint.ai"] {
-            ui.add_space(4.0);
-            ui.label(RichText::new(i18n.t(key)).weak());
-        }
-    });
-}
-
-/// Name or summary of the selection, with the buttons that every selection has.
+/// Name or summary of the selection, with the button that hides the panel.
 fn header(ui: &mut Ui, ed: &mut Editor, add: impl FnOnce(&mut Ui)) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            if icon_button(ui, &theme, Icon::Trash, i18n.t("action.delete"), false).clicked() {
-                ed.act(Action::Delete);
-            }
-            if icon_button(ui, &theme, Icon::Copy, i18n.t("action.duplicate"), false).clicked() {
-                ed.act(Action::Duplicate);
+            if icon_button(ui, &theme, Icon::Panel, i18n.t("view.hide_panel"), false).clicked() {
+                ed.settings.inspector = false;
             }
             ui.with_layout(Layout::left_to_right(Align::Center), add);
         });
@@ -68,7 +84,9 @@ fn single(ui: &mut Ui, ed: &mut Editor, session: &mut Session, id: ObjectId) {
     ui.label(RichText::new(kind).small().weak());
 
     card(ui, &theme, |ui| {
-        ui.label(title(i18n.t("prop.transform")));
+        if !heading(ui, ed, "prop.transform") {
+            return;
+        }
         vector(ui, i18n.t("prop.position"), &mut object.transform.position, 0.01, -10_000.0..=10_000.0);
         vector(ui, i18n.t("prop.rotation"), &mut object.transform.rotation, 0.5, -3600.0..=3600.0);
         let mut scale = object.transform.scale;
@@ -84,8 +102,9 @@ fn single(ui: &mut Ui, ed: &mut Editor, session: &mut Session, id: ObjectId) {
     if let Some(shape) = &mut object.shape {
         if !matches!(shape, Shape::Mesh(_)) {
             card(ui, &theme, |ui| {
-                ui.label(title(i18n.t("prop.shape")));
-                shape_params::show(ui, ed, id, shape);
+                if heading(ui, ed, "prop.shape") {
+                    shape_params::show(ui, ed, id, shape);
+                }
             });
         }
         card(ui, &theme, |ui| colors(ui, ed, session, &mut object));
@@ -113,10 +132,12 @@ fn single(ui: &mut Ui, ed: &mut Editor, session: &mut Session, id: ObjectId) {
     footer(ui, ed);
 }
 
-fn colors(ui: &mut Ui, ed: &Editor, session: &Session, object: &mut Object) {
+fn colors(ui: &mut Ui, ed: &mut Editor, session: &Session, object: &mut Object) {
     let i18n = ed.i18n();
     let Some(shape) = &object.shape else { return };
-    ui.label(title(i18n.t("prop.colors")));
+    if !heading(ui, ed, "prop.colors") {
+        return;
+    }
     // Meshes made from other shapes can have any number of colors, which have no names.
     if matches!(shape, Shape::Mesh(_)) && object.colors.len() > 1 {
         ui.horizontal_wrapped(|ui| {
@@ -189,10 +210,7 @@ fn several(ui: &mut Ui, ed: &mut Editor, session: &Session) {
 }
 
 fn footer(ui: &mut Ui, ed: &mut Editor) {
-    let i18n = ed.i18n();
-    match button_pair(ui, [i18n.t("action.drop"), i18n.t("action.make_part")], [true, true]) {
-        Some(0) => ed.act(Action::DropToGround),
-        Some(_) => ed.act(Action::SavePart),
-        None => {}
+    if wide_button(ui, ed.i18n().t("action.make_part")).clicked() {
+        ed.act(Action::SavePart);
     }
 }

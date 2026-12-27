@@ -1,5 +1,5 @@
 //! The few things that only Windows itself can do: its language, the clipboard shared with
-//! other programs, and opening a web page.
+//! other programs, and opening a web page or a text file.
 
 use polyonga_core::Lang;
 
@@ -44,6 +44,13 @@ pub fn open_url(url: &str) -> Result<(), String> {
         return Err("only secure web addresses can be opened".into());
     }
     if native::open(url) { Ok(()) } else { Err(format!("could not open {url}")) }
+}
+
+/// Opens a text file in the simple editor of the system.
+pub fn edit_text(path: &std::path::Path) -> Result<(), String> {
+    let program = if cfg!(windows) { "notepad.exe" } else { "xdg-open" };
+    let result = std::process::Command::new(program).arg(path).spawn();
+    result.map(drop).map_err(|e| format!("could not open {}: {e}", path.display()))
 }
 
 #[cfg(windows)]
