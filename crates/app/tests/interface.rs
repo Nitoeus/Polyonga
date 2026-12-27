@@ -1,0 +1,163 @@
+//! Menus, dialogs, languages and layouts.
+
+mod common;
+
+use common::*;
+use eframe::egui::{Key, Modifiers, Role, vec2};
+use egui_kittest::kittest::Queryable;
+use glam::Vec3;
+use polyonga::actions::Action;
+use polyonga::dialogs::{Dialog, Next};
+use polyonga::editor::LeftTab;
+use polyonga_core::geometry::{Modifier, Shape};
+use polyonga_core::{Lang, Object, ObjectModifier};
+
+/// A small scene built from the built-in kits.
+fn village(ui: &mut Ui) {
+    let kits = ui.state().editor.library.kits.clone();
+    let shared = ui.state().shared.clone();
+    let mut session = shared.lock();
+    let mut x = -3.0;
+    for (kit, count) in [("nature", 5), ("furniture", 3), ("vehicles", 1)] {
+        for part in kits.iter().find(|k| k.id == kit).unwrap().parts.iter().take(count) {
+            session.edit(|doc| doc.add_part(part, Vec3::new(x, 0.0, (x * 1.7).sin() * 2.0), Lang::En)).unwrap();
+            x += 1.6;
+        }
+    }
+    ui.state_mut().editor.frame(&session);
+    drop(session);
+    ui.run();
+}
+
+#[test]
+fn shows_every_panel() {
+    let mut ui = open();
+    shot(&mut ui, "start");
+    village(&mut ui);
+    shot(&mut ui, "village");
+    ui.state_mut().editor.left_tab = LeftTab::Scene;
+    ui.run();
+    shot(&mut ui, "scene");
+    for (title, name) in [("Shapes", "shapes"), ("AI assistant", "chat"), ("Parts", "parts")] {
+        click(&mut ui, title);
+        shot(&mut ui, name);
+    }
+}
+
+#[test]
+fn works_in_turkish_light_and_small() {
+    let mut ui = start(vec2(1360.0, 840.0), Lang::Tr, false);
+    village(&mut ui);
+    {
+        let shared = ui.state().shared.clone();
+        let mut session = shared.lock();
+        let mut object = Object::new("Kule", Some(Shape::all().remove(1)));
+        object.modifiers = vec![ObjectModifier::Geometry(Modifier::all().remove(0))];
+        let id = session.edit(|doc| doc.add(object)).unwrap();
+        session.selection = vec![id];
+    }
+    ui.run();
+    shot(&mut ui, "turkish");
+    drop(ui);
+    let mut ui = start(vec2(800.0, 540.0), Lang::Tr, true);
+    village(&mut ui);
+    assert!(ui.get_by_label("3D view").rect().width() > 300.0);
+    shot(&mut ui, "small");
+    click(&mut ui, "Tüm renkleri göster");
+    shot(&mut ui, "small_colors");
+}
+
+#[test]
+fn opens_every_dialog() {
+    let mut ui = open();
+    village(&mut ui);
+    for (action, name) in [(Action::Settings, "settings"), (Action::Help, "help"), (Action::Picture, "picture")] {
+        ui.state_mut().editor.act(action);
+        ui.run();
+        assert!(ui.state().editor.dialog.is_some(), "{name}");
+        shot(&mut ui, name);
+        ui.key_press(Key::Escape);
+        ui.run();
+        assert!(ui.state().editor.dialog.is_none(), "{name}");
+    }
+    ui.state_mut().editor.settings.recent = vec!["C:/models/castle.polyonga".into()];
+    for (menu, name) in [("Export", "menu_export"), ("Edit", "menu_edit"), ("View", "menu_view")] {
+        ui.get_by_role_and_label(Role::Button, menu).click();
+        ui.run_steps(4);
+        shot(&mut ui, name);
+        ui.key_press(Key::Escape);
+        ui.run_steps(4);
+    }
+    ui.get_by_label("File").click();
+    ui.run_steps(4);
+    ui.get_by_label_contains("Save as…");
+    shot(&mut ui, "menu");
+}
+
+#[test]
+fn asks_before_losing_changes() {
+    let mut ui = open();
+    village(&mut ui);
+    ui.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    ui.run();
+    assert!(matches!(ui.state().editor.dialog, Some(Dialog::Unsaved(Next::New))));
+    click(&mut ui, "Cancel");
+    assert!(object_count(&ui) > 0);
+    ui.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    ui.run();
+    click(&mut ui, "Don't save");
+    assert_eq!(object_count(&ui), 0);
+}
+
+#[test]
+fn saves_own_parts() {
+    let mut ui = open();
+    village(&mut ui);
+    let first = ui.state().shared.lock().doc().objects()[0].id;
+    ui.state().shared.lock().selection = vec![first];
+    let name = "My tree".to_owned();
+    ui.state_mut().editor.dialog = Some(Dialog::SavePart { kit: "My parts".into(), name });
+    ui.run();
+    shot(&mut ui, "save_part");
+    click(&mut ui, "Save");
+    assert!(ui.state().editor.dialog.is_none());
+    assert_eq!(ui.state().editor.kit, "my_parts");
+    let kit = ui.state().editor.library.kits.iter().find(|k| k.id == "my_parts").unwrap().clone();
+    assert!(kit.path.unwrap().starts_with(data_dir()));
+    ui.get_by_label("My tree");
+}
+
+#[test]
+fn typing_does_not_trigger_shortcuts() {
+    let mut ui = open();
+    village(&mut ui);
+    let count = object_count(&ui);
+    let first = ui.state().shared.lock().doc().objects()[0].id;
+    ui.state().shared.lock().selection = vec![first];
+    ui.run();
+    ui.state_mut().editor.search.clear();
+    ui.get_by_role_and_label(Role::TextInput, "Search parts").focus();
+    ui.run();
+    ui.key_press(Key::Delete);
+    ui.run();
+    assert_eq!(object_count(&ui), count);
+}
+
+#[test]
+fn panel_keeps_its_width_with_long_numbers() {
+    let mut ui = open();
+    village(&mut ui);
+    let width = |ui: &Ui| ui.get_by_label("3D view").rect().width();
+    let before = width(&ui);
+    {
+        let shared = ui.state().shared.clone();
+        let mut session = shared.lock();
+        let id = session.doc().objects()[0].id;
+        let mut transform = session.doc().get(id).unwrap().transform;
+        transform.position = Vec3::new(-1234.567, 9876.543, -4321.987);
+        session.edit(|doc| doc.set_transform(id, transform)).unwrap();
+        session.selection = vec![id];
+    }
+    ui.run();
+    assert_eq!(width(&ui), before);
+}

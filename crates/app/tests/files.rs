@@ -1,0 +1,121 @@
+//! Projects, pictures and recovery.
+
+mod common;
+
+use common::*;
+use eframe::egui::Key;
+use eframe::egui::Modifiers;
+use polyonga::dialogs::{Dialog, Next};
+use polyonga::files;
+use polyonga::picture::PictureDialog;
+use polyonga::recovery::Recovery;
+use polyonga_core::Object;
+use polyonga_core::geometry::Shape;
+
+fn add(ui: &mut Ui, name: &str) {
+    let object = Object::new(name, Some(Shape::all().remove(0)));
+    ui.state().shared.lock().edit(|doc| doc.add(object)).unwrap();
+    ui.run();
+}
+
+#[test]
+fn saves_and_opens_projects() {
+    let mut ui = open();
+    add(&mut ui, "one");
+    let path = data_dir().join("scene.polyonga");
+    let shared = ui.state().shared.clone();
+    let editor = &mut ui.state_mut().editor;
+    files::save(editor, &shared, &path, Some(Next::New)).unwrap();
+    assert!(shared.lock().doc().is_empty(), "continues after saving");
+    files::open(editor, &shared, &path).unwrap();
+    assert_eq!(shared.lock().doc().objects()[0].name, "one");
+    assert!(!shared.lock().is_dirty());
+
+    // Ctrl+S needs no dialog, because the file is known.
+    add(&mut ui, "two");
+    assert!(shared.lock().is_dirty());
+    ui.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    ui.run();
+    assert!(!shared.lock().is_dirty());
+    assert!(std::fs::read_to_string(&path).unwrap().contains("two"));
+
+    std::fs::write(&path, "{ broken").unwrap();
+    assert!(files::open(&mut ui.state_mut().editor, &shared, &path).is_err());
+    assert_eq!(shared.lock().doc().objects().len(), 2, "a broken file changes nothing");
+}
+
+#[test]
+fn receives_dropped_files() {
+    let mut ui = open();
+    add(&mut ui, "one");
+    let shared = ui.state().shared.clone();
+    let project = data_dir().join("dropped.polyonga");
+    files::save(&mut ui.state_mut().editor, &shared, &project, None).unwrap();
+    assert_eq!(ui.state().editor.settings.recent[0], project);
+    let model = data_dir().join("dropped.obj");
+    polyonga_export::export(shared.lock().doc(), None, &model).unwrap();
+    let receive = |ui: &mut Ui, path: &std::path::Path| {
+        files::receive(&mut ui.state_mut().editor, &mut shared.lock(), path.to_owned());
+        ui.run();
+    };
+    receive(&mut ui, &model);
+    assert_eq!(object_count(&ui), 2, "a model is added to the project");
+    assert_eq!(shared.lock().selection.len(), 1);
+    receive(&mut ui, &project);
+    assert!(matches!(ui.state().editor.dialog, Some(Dialog::Unsaved(Next::Open(Some(_))))));
+    click(&mut ui, "Don't save");
+    assert_eq!(object_count(&ui), 1);
+
+    std::fs::remove_file(&project).unwrap();
+    receive(&mut ui, &project);
+    assert!(!ui.state().editor.settings.recent.contains(&project), "missing files leave the menu");
+}
+
+#[test]
+fn recovers_lost_work() {
+    let mut ui = open();
+    add(&mut ui, "lost");
+    let doc = ui.state().shared.lock().doc().clone();
+    let file = data_dir().join("recovery.polyonga");
+    polyonga_core::project::save(&doc, &file).unwrap();
+    let shared = ui.state().shared.clone();
+    shared.lock().open(Default::default(), None);
+    Recovery::offer(&mut ui.state_mut().editor);
+    ui.run();
+    assert!(matches!(ui.state().editor.dialog, Some(Dialog::Recover(_))));
+    ui.key_press(Key::Escape);
+    ui.run();
+    assert!(ui.state().editor.dialog.is_some(), "needs a decision");
+    click(&mut ui, "Recover");
+    assert_eq!(shared.lock().doc().objects()[0].name, "lost");
+    assert!(shared.lock().is_dirty());
+    assert!(file.exists(), "kept until the work is saved");
+    files::save(&mut ui.state_mut().editor, &shared, &data_dir().join("saved.polyonga"), None).unwrap();
+    assert!(!file.exists());
+}
+
+#[test]
+fn renders_sprites() {
+    let mut ui = open();
+    let shared = ui.state().shared.clone();
+    let tree = {
+        let kits = &ui.state().editor.library.kits;
+        kits.iter().find(|k| k.id == "nature").unwrap().parts[0].clone()
+    };
+    shared.lock().edit(|doc| doc.add_part(&tree, glam::Vec3::ZERO, polyonga_core::Lang::En)).unwrap();
+    let mut picture = PictureDialog::new(ui.state().editor.camera);
+    picture.set_directions(8, 128);
+    let session = shared.lock();
+    let png = ui.state_mut().picture(&picture, &session).unwrap();
+    let decoder = png::Decoder::new(std::io::Cursor::new(&png));
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!((info.width, info.height), (8 * 128, 128));
+    assert_eq!(pixels[3], 0, "the background is transparent");
+    let covered = pixels.chunks(4).filter(|p| p[3] == 255).count();
+    assert!(covered > 8 * 1500, "{covered} opaque pixels");
+    if let Some(dir) = std::env::var_os("POLYONGA_SHOTS") {
+        std::fs::write(std::path::Path::new(&dir).join("sprites.png"), png).unwrap();
+    }
+}

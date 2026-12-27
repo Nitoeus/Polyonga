@@ -1,0 +1,92 @@
+{
+  "swatches": [
+    { "name": "white", "color": "#f2efe9" },
+    { "name": "light_gray", "color": "#c5c8cc" },
+    { "name": "gray", "color": "#8d939b" },
+    { "name": "dark_gray", "color": "#4a4f58" },
+    { "name": "black", "color": "#23262d" },
+    { "name": "stone", "color": "#a8a59b" },
+    { "name": "stone_dark", "color": "#75736c" },
+    { "name": "brick", "color": "#b5614a" },
+    { "name": "sand", "color": "#e3cb95" },
+    { "name": "dirt", "color": "#8a6244" },
+    { "name": "grass", "color": "#86bf5a" },
+    { "name": "leaf_light", "color": "#9ccb62" },
+    { "name": "leaf", "color": "#5fa552" },
+    { "name": "leaf_dark", "color": "#35764a" },
+    { "name": "wood_light", "color": "#d9a66b" },
+    { "name": "wood", "color": "#b07a48" },
+    { "name": "wood_dark", "color": "#7a4f33" },
+    { "name": "skin_light", "color": "#f3c9a5" },
+    { "name": "skin", "color": "#c98f65" },
+    { "name": "skin_dark", "color": "#7b4f36" },
+    { "name": "red", "color": "#d9483b" },
+    { "name": "orange", "color": "#ee8a3c" },
+    { "name": "yellow", "color": "#f5c945" },
+    { "name": "green", "color": "#43a867" },
+    { "name": "teal", "color": "#35a79c" },
+    { "name": "blue", "color": "#3f83d6" },
+    { "name": "navy", "color": "#2c4a7c" },
+    { "name": "purple", "color": "#8059b8" },
+    { "name": "pink", "color": "#ec84a9" },
+    { "name": "metal", "color": "#aeb6c0", "metallic": 0.7, "roughness": 0.4 },
+    { "name": "gold", "color": "#e5b33f", "metallic": 0.7, "roughness": 0.35 },
+    { "name": "water", "color": "#4fb3e0", "roughness": 0.3 },
+    { "name": "glass", "color": "#a9dcec", "roughness": 0.2 },
+    { "name": "light", "color": "#fff0b0", "emissive": 0.8 }
+  ],
+  "presets": [
+    { "id": "classic", "name": { "en": "Classic", "tr": "Klasik" }, "colors": {} },
+    {
+      "id": "pastel",
+      "name": { "en": "Pastel", "tr": "Pastel" },
+      "colors": {
+        "white": "#fdf8f4", "gray": "#b3b5c0", "dark_gray": "#7d7f92", "black": "#4d4b60", "stone": "#cfc9d1",
+        "stone_dark": "#a59fae", "brick": "#e3a395", "sand": "#f8e6c4", "dirt": "#c3a08d", "grass": "#b9dfab",
+        "leaf_light": "#cfeab4", "leaf": "#a3d6a7", "leaf_dark": "#7dbb9b", "wood_light": "#f0d0ac", "wood": "#d9b08c",
+        "wood_dark": "#ae8674", "red": "#f0918c", "orange": "#f8ba8d", "yellow": "#fbe39c", "green": "#9ad9ae",
+        "teal": "#96d8d0", "blue": "#9cc4ee", "navy": "#8194c4", "purple": "#bfa9e0", "pink": "#f7bcd2",
+        "water": "#b0e0f3"
+      }
+    },
+    {
+      "id": "autumn",
+      "name": { "en": "Autumn", "tr": "Sonbahar" },
+      "colors": {
+        "grass": "#b5a14b", "leaf_light": "#eab044", "leaf": "#d9772f", "leaf_dark": "#a8432c", "dirt": "#76503a",
+        "wood": "#96643c", "wood_dark": "#643f2b", "stone": "#a59c8f", "sand": "#dcbb82", "green": "#7c9147",
+        "water": "#5b93a8", "blue": "#4c7ba6"
+      }
+    },
+    {
+      "id": "winter",
+      "name": { "en": "Winter", "tr": "Kış" },
+      "colors": {
+        "grass": "#eaf1f6", "leaf_light": "#dcebee", "leaf": "#8fb7b0", "leaf_dark": "#4d7f83", "dirt": "#8e8783",
+        "sand": "#dfe3e6", "stone": "#b0b8c1", "stone_dark": "#79838f", "wood": "#8f7562", "wood_dark": "#5e4c43",
+        "water": "#a3d3ea", "brick": "#a35d55"
+      }
+    },
+    {
+      "id": "desert",
+      "name": { "en": "Desert", "tr": "Çöl" },
+      "colors": {
+        "grass": "#d8b76c", "leaf_light": "#b8c26a", "leaf": "#8a9f55", "leaf_dark": "#61793f", "dirt": "#b77f4e",
+        "sand": "#f0d08e", "stone": "#d0a878", "stone_dark": "#a17a55", "brick": "#c66f43", "wood": "#a8753f",
+        "white": "#faf0dc", "water": "#3fb8b4"
+      }
+    },
+    {
+      "id": "neon",
+      "name": { "en": "Neon night", "tr": "Neon gece" },
+      "colors": {
+        "white": "#d8d6ff", "light_gray": "#8b89b8", "gray": "#5d5b8a", "dark_gray": "#35335c", "black": "#17152e",
+        "stone": "#4b4878", "stone_dark": "#322f58", "brick": "#6b2f73", "sand": "#7a6bb0", "dirt": "#3a2a55",
+        "grass": "#2b5d6e", "leaf_light": "#3df0b0", "leaf": "#1fb596", "leaf_dark": "#17697a", "wood_light": "#8c62b5",
+        "wood": "#624392", "wood_dark": "#3f2c68", "red": "#ff3d6e", "orange": "#ff8a3d", "yellow": "#ffe84a",
+        "green": "#38f08a", "teal": "#2ef2e2", "blue": "#3f8cff", "navy": "#2a2f86", "purple": "#a04bff",
+        "pink": "#ff5fd0", "water": "#2fd0ff", "glass": "#7df0ff", "light": "#fff59a"
+      }
+    }
+  ]
+}

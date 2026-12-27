@@ -1,0 +1,73 @@
+{
+  "id": "dungeon",
+  "name": { "en": "Dungeon", "tr": "Zindan" },
+  "parts": [
+    {
+      "id": "wall", "name": { "en": "Stone wall", "tr": "Taş duvar" },
+      "objects": [
+        { "name": "wall", "shape": { "type": "box", "size": [2, 2, 0.3] }, "color": "stone_dark" },
+        { "name": "bricks_a", "shape": { "type": "box", "size": [0.56, 0.3, 0.38] }, "position": [-0.65, 0.12, 0], "color": "stone", "modifiers": [{ "type": "bevel", "width": 0.03 }, { "type": "array", "count": 3, "offset": [0.65, 0, 0] }, { "type": "array", "count": 3, "offset": [0, 0.7, 0] }] },
+        { "name": "bricks_b", "shape": { "type": "box", "size": [0.56, 0.3, 0.38] }, "position": [-0.33, 0.47, 0], "color": "stone", "modifiers": [{ "type": "bevel", "width": 0.03 }, { "type": "array", "count": 2, "offset": [0.65, 0, 0] }, { "type": "array", "count": 2, "offset": [0, 0.7, 0] }] }
+      ]
+    },
+    {
+      "id": "gate", "name": { "en": "Arched gate", "tr": "Kemerli kapı" },
+      "objects": [
+        { "name": "arch", "shape": { "type": "arch", "size": [2, 2, 0.4], "thickness": 0.35, "segments": 8 }, "color": "stone" },
+        { "name": "bars", "shape": { "type": "cylinder", "radius": 0.035, "top_radius": 0.035, "height": 1.6, "sides": 6 }, "position": [-0.45, 0, 0], "color": "dark_gray", "modifiers": [{ "type": "array", "count": 4, "offset": [0.3, 0, 0] }] },
+        { "name": "crossbars", "shape": { "type": "box", "size": [1.34, 0.07, 0.07] }, "position": [0, 0.35, 0], "color": "dark_gray", "modifiers": [{ "type": "array", "count": 2, "offset": [0, 0.55, 0] }] }
+      ]
+    },
+    {
+      "id": "pillar", "name": { "en": "Pillar", "tr": "Sütun" },
+      "objects": [
+        { "name": "base", "shape": { "type": "box", "size": [0.7, 0.2, 0.7] }, "color": "stone_dark", "modifiers": [{ "type": "bevel", "width": 0.03 }] },
+        { "name": "shaft", "shape": { "type": "cylinder", "radius": 0.25, "top_radius": 0.21, "height": 1.6, "sides": 8 }, "position": [0, 0.2, 0], "color": "stone" },
+        { "name": "capital", "shape": { "type": "box", "size": [0.64, 0.2, 0.64] }, "position": [0, 1.8, 0], "color": "stone_dark", "modifiers": [{ "type": "bevel", "width": 0.03 }] }
+      ]
+    },
+    {
+      "id": "chest", "name": { "en": "Treasure chest", "tr": "Hazine sandığı" },
+      "objects": [
+        { "name": "box", "shape": { "type": "box", "size": [0.9, 0.4, 0.56] }, "color": "wood" },
+        { "name": "lid", "shape": { "type": "extrude", "points": [[-0.28, 0], [0.28, 0], [0.28, 0.08], [0.17, 0.22], [0, 0.27], [-0.17, 0.22], [-0.28, 0.08]], "depth": 0.9 }, "position": [0, 0.42, 0], "rotation": [0, 90, 0], "color": "wood" },
+        { "name": "bands", "shape": { "type": "extrude", "points": [[-0.31, 0], [0.31, 0], [0.31, 0.52], [0.19, 0.67], [0, 0.72], [-0.19, 0.67], [-0.31, 0.52]], "depth": 0.09 }, "rotation": [0, 90, 0], "color": "gold", "modifiers": [{ "type": "mirror", "axis": "z", "offset": 0.34 }] },
+        { "name": "lock", "shape": { "type": "box", "size": [0.16, 0.2, 0.08] }, "position": [0, 0.3, 0.29], "color": "gold", "modifiers": [{ "type": "bevel", "width": 0.02 }] }
+      ]
+    },
+    {
+      "id": "barrel", "name": { "en": "Barrel", "tr": "Fıçı" },
+      "objects": [
+        { "name": "barrel", "shape": { "type": "lathe", "points": [[0, 0], [0.27, 0], [0.34, 0.25], [0.35, 0.42], [0.34, 0.6], [0.27, 0.85], [0.23, 0.85], [0.23, 0.8], [0, 0.8]], "segments": 12 }, "color": "wood" },
+        { "name": "hoops", "shape": { "type": "tube", "radius": 0.345, "thickness": 0.06, "height": 0.07, "sides": 12 }, "position": [0, 0.16, 0], "color": "dark_gray", "modifiers": [{ "type": "array", "count": 2, "offset": [0, 0.46, 0] }] }
+      ]
+    },
+    {
+      "id": "torch", "name": { "en": "Wall torch", "tr": "Duvar meşalesi" },
+      "objects": [
+        { "name": "plate", "shape": { "type": "box", "size": [0.16, 0.3, 0.05] }, "position": [0, 0.1, -0.2], "color": "dark_gray" },
+        { "name": "stick", "shape": { "type": "cylinder", "radius": 0.035, "top_radius": 0.05, "height": 0.5, "sides": 6 }, "position": [0, 0.05, -0.16], "rotation": [22, 0, 0], "color": "wood_dark" },
+        { "name": "cup", "shape": { "type": "cylinder", "radius": 0.06, "top_radius": 0.1, "height": 0.1, "sides": 8 }, "position": [0, 0.48, 0.02], "color": "dark_gray" },
+        { "name": "flame", "shape": { "type": "lathe", "points": [[0, 0], [0.08, 0.06], [0.09, 0.14], [0.04, 0.26], [0, 0.36]], "segments": 6 }, "position": [0, 0.56, 0.02], "color": "light" },
+        { "name": "flame_outer", "shape": { "type": "cylinder", "radius": 0.06, "top_radius": 0, "height": 0.22, "sides": 5 }, "position": [0.04, 0.57, 0.05], "color": "orange" }
+      ]
+    },
+    {
+      "id": "potion", "name": { "en": "Potion", "tr": "İksir" },
+      "objects": [
+        { "name": "liquid", "shape": { "type": "lathe", "points": [[0, 0], [0.13, 0], [0.22, 0.1], [0.22, 0.2], [0.13, 0.32], [0, 0.32]], "segments": 10 }, "color": "purple" },
+        { "name": "neck", "shape": { "type": "lathe", "points": [[0.13, 0.32], [0.07, 0.38], [0.07, 0.5], [0.1, 0.5], [0.1, 0.54], [0, 0.54], [0, 0.32]], "segments": 10 }, "color": "glass" },
+        { "name": "cork", "shape": { "type": "cylinder", "radius": 0.055, "top_radius": 0.065, "height": 0.1, "sides": 8 }, "position": [0, 0.53, 0], "color": "wood_light" }
+      ]
+    },
+    {
+      "id": "crystal", "name": { "en": "Crystals", "tr": "Kristaller" },
+      "objects": [
+        { "name": "crystal_big", "shape": { "type": "lathe", "points": [[0, 0], [0.13, 0], [0.18, 0.6], [0, 0.95]], "segments": 6 }, "color": "teal" },
+        { "name": "crystal_left", "shape": { "type": "lathe", "points": [[0, 0], [0.09, 0], [0.12, 0.38], [0, 0.6]], "segments": 6 }, "position": [-0.12, 0, 0.05], "rotation": [8, 0, 28], "color": "water" },
+        { "name": "crystal_right", "shape": { "type": "lathe", "points": [[0, 0], [0.08, 0], [0.11, 0.3], [0, 0.5]], "segments": 6 }, "position": [0.13, 0, 0.06], "rotation": [20, 0, -30], "color": "glass" },
+        { "name": "base", "shape": { "type": "rock", "radius": 0.3, "roughness": 0.35, "seed": 21 }, "scale": [1, 0.35, 1], "color": "stone_dark" }
+      ]
+    }
+  ]
+}

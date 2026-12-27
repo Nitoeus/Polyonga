@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Polyonga</title>
+  <rect width="128" height="128" rx="28" fill="#1f2229"/>
+  <g transform="translate(64 64) scale(0.9984) translate(-53 -51)" stroke-width="0.4" stroke-linejoin="round">
+    <path d="M22 10 40 28V92L22 78Z" fill="#0f7f6b" stroke="#0f7f6b"/>
+    <path d="M22 10H62L56 28H40Z" fill="#7fe3c4" stroke="#7fe3c4"/>
+    <path d="M62 10 84 28 66 34 56 28Z" fill="#45c9a5" stroke="#45c9a5"/>
+    <path d="M84 28V46L66 40V34Z" fill="#1fa585" stroke="#1fa585"/>
+    <path d="M84 46 62 64 56 46 66 40Z" fill="#159077" stroke="#159077"/>
+    <path d="M62 64H40V46H56Z" fill="#5ad6b3" stroke="#5ad6b3"/>
+  </g>
+</svg>

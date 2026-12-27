@@ -1,0 +1,253 @@
+use crate::actions;
+use crate::dialogs::{self, Next};
+use crate::draw2d;
+use crate::editor::{Editor, LeftTab};
+use crate::files;
+use crate::fonts;
+use crate::panels::{self, chat::ChatPanel};
+use crate::picture::PictureDialog;
+use crate::recovery::Recovery;
+use crate::settings::Settings;
+use crate::shortcuts;
+use crate::system::Clipboard;
+use crate::thumbnails::Thumbnails;
+use crate::updater::Updater;
+use crate::viewport::Viewport;
+use eframe::egui::{self, Align2, CentralPanel, FontId, Frame, Panel, Rect, ViewportCommand};
+use eframe::egui_wgpu::RenderState;
+use polyonga_ai::chat::Chat;
+use polyonga_ai::live::LiveServer;
+use polyonga_ai::{SharedSession, Toolbox};
+use polyonga_core::project;
+use polyonga_render::Renderer;
+use std::path::PathBuf;
+
+pub struct App {
+    pub shared: SharedSession,
+    pub editor: Editor,
+    pub updater: Updater,
+    pub chat: ChatPanel,
+    viewport: Viewport,
+    thumbnails: Thumbnails,
+    pub(crate) render_state: RenderState,
+    pub(crate) live: Option<LiveServer>,
+    pub(crate) recovery: Recovery,
+    pub(crate) clipboard: Clipboard,
+    /// Settings as they are on disk.
+    pub(crate) saved_settings: Settings,
+    title: String,
+    pub(crate) window: Option<[f32; 2]>,
+    pub(crate) maximized: bool,
+    /// False in tests, which must not touch the user's files.
+    pub(crate) is_running: bool,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, String> {
+        let render_state =
+            cc.wgpu_render_state.clone().ok_or("Polyonga needs a graphics card driver with DirectX 12 or Vulkan")?;
+        let (settings, warning) = Settings::load();
+        let mut editor = Editor::new(settings.clone());
+        if let Some(warning) = warning {
+            editor.toasts.error(warning);
+        }
+        fonts::install(&cc.egui_ctx);
+        editor.theme().apply(&cc.egui_ctx);
+        Ok(Self {
+            shared: SharedSession::default(),
+            editor,
+            updater: Updater::default(),
+            chat: ChatPanel::default(),
+            viewport: Viewport::new(render_state.clone()),
+            thumbnails: Thumbnails::new(render_state.clone()),
+            render_state,
+            live: None,
+            recovery: Recovery::default(),
+            clipboard: Clipboard::default(),
+            saved_settings: settings,
+            title: String::new(),
+            window: None,
+            maximized: false,
+            is_running: false,
+        })
+    }
+
+    pub fn open_at_start(&mut self, path: PathBuf) {
+        let is_project = path.extension().is_some_and(|e| e == project::EXTENSION || e == project::OLD_EXTENSION);
+        if is_project {
+            // Directly, because leaving the empty project would remove the recovery file.
+            let result = files::open(&mut self.editor, &self.shared, &path);
+            self.editor.report(result);
+        } else {
+            files::receive(&mut self.editor, &mut self.shared.lock(), path);
+        }
+    }
+
+    pub(crate) fn toolbox(&self) -> Toolbox {
+        let (device, queue) = (self.render_state.device.clone(), self.render_state.queue.clone());
+        Toolbox::new(self.shared.clone(), move || Ok(Renderer::new(device.clone(), queue.clone())))
+    }
+}
+
+impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.sync_services(ctx);
+        let theme = self.editor.theme();
+        if ctx.global_style().visuals.panel_fill != theme.panel {
+            theme.apply(ctx);
+        }
+        let wants_to_close = ctx.input(|i| i.viewport().close_requested());
+        if wants_to_close && self.editor.exit.is_none() {
+            let shared = self.shared.clone();
+            let mut session = shared.lock();
+            self.editor.leave(&mut session, Next::Quit);
+            if self.editor.exit.is_none() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.thumbnails.begin_frame();
+        if std::mem::take(&mut self.editor.stale_thumbnails) {
+            self.thumbnails.clear();
+        }
+        let shared = self.shared.clone();
+        {
+            let mut session = shared.lock();
+            let session = &mut *session;
+            // Everything between pressing and releasing the mouse is one undo step.
+            session.set_gesture(ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused());
+            self.editor.sync_mesh_edit(session);
+            shortcuts::run(&ctx, &mut self.editor);
+            if self.editor.dialog.is_none() {
+                for file in ctx.input(|i| i.raw.dropped_files.clone()) {
+                    files::receive(&mut self.editor, session, file.path().to_owned());
+                }
+            }
+            let view = self.layout(ui, session);
+            draw2d::show(&ctx, &mut self.editor, session);
+            dialogs::show(&ctx, &mut self.editor, session, self.viewport.renderer(), &mut self.updater);
+            Updater::take_restart(&mut self.editor, session);
+            for action in std::mem::take(&mut self.editor.actions) {
+                actions::run(&mut self.editor, session, action);
+                ctx.request_repaint();
+            }
+            let theme = self.editor.theme();
+            self.editor.toasts.show(&ctx, &theme, view);
+            self.set_title(&ctx, session);
+        }
+        for task in std::mem::take(&mut self.editor.files) {
+            files::run(&mut self.editor, &shared, task);
+            ctx.request_repaint();
+        }
+        self.sync_clipboard(&ctx);
+        self.watch_window(&ctx);
+        self.finish(&ctx);
+    }
+
+    fn on_exit(&mut self) {
+        self.save_window();
+    }
+}
+
+impl App {
+    /// Returns the part of the 3D view where messages can appear.
+    fn layout(&mut self, ui: &mut egui::Ui, session: &mut polyonga_core::Session) -> Rect {
+        let theme = self.editor.theme();
+        let i18n = self.editor.i18n();
+        let toolbox = self.toolbox();
+        let ed = &mut self.editor;
+        let bar = theme.panel_frame().inner_margin(egui::Margin::symmetric(12, 0));
+        Panel::top("top bar").frame(bar).exact_size(50.0).show_separator_line(false).show(ui, |ui| {
+            panels::top_bar(ui, ed, session, &mut self.updater);
+        });
+        let rail = Frame::new().fill(theme.rail).inner_margin(egui::Margin::symmetric(8, 12));
+        Panel::left("rail").frame(rail).exact_size(52.0).show_separator_line(false).show(ui, |ui| {
+            panels::rail(ui, ed);
+        });
+        // Leaves at least half of a small window to the 3D view.
+        let widest = (ui.available_width() * 0.28).clamp(190.0, 420.0);
+        let side =
+            |panel: Panel| panel.frame(theme.panel_frame()).show_separator_line(false).size_range(190.0..=widest);
+        side(Panel::left("left").default_size(280.0)).show(ui, |ui| {
+            if ed.left_tab != LeftTab::Chat {
+                ui.heading(i18n.t(ed.left_tab.title()));
+                ui.add_space(2.0);
+            }
+            let renderer = self.viewport.renderer();
+            match ed.left_tab {
+                LeftTab::Parts => panels::parts(ui, ed, &mut self.thumbnails, renderer),
+                LeftTab::Shapes => panels::shapes(ui, ed, session, &mut self.thumbnails, renderer),
+                LeftTab::Scene => panels::outliner(ui, ed, session),
+                LeftTab::Chat => {
+                    let repaint = ui.ctx().clone();
+                    self.chat.show(ui, ed, move || Chat::start(toolbox, move || repaint.request_repaint()));
+                }
+            }
+        });
+        side(Panel::right("right").default_size(296.0)).show(ui, |ui| panels::inspector(ui, ed, session));
+        let view = CentralPanel::no_frame().frame(Frame::new().fill(theme.sky));
+        view.show(ui, |ui| {
+            let mut rect = self.viewport.show(ui, ed, session);
+            panels::tools(ui.ctx(), ed, rect);
+            let palette = panels::palette(ui.ctx(), ed, session, rect);
+            rect.max.y = palette.top() - 8.0;
+            hint(ui, ed, rect);
+            rect.max.y -= 28.0;
+            rect
+        })
+        .inner
+    }
+
+    fn set_title(&mut self, ctx: &egui::Context, session: &polyonga_core::Session) {
+        let title = format!("{} - Polyonga", panels::title(&self.editor, session));
+        if title != self.title {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    fn finish(&mut self, ctx: &egui::Context) {
+        match self.editor.exit {
+            Some(true) => {
+                let result = self.updater.install();
+                if self.editor.report(result).is_none() {
+                    self.editor.exit = None;
+                    return;
+                }
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            Some(false) => ctx.send_viewport_cmd(ViewportCommand::Close),
+            None => {}
+        }
+    }
+
+    /// Picture with the settings of its dialog, as a PNG file.
+    pub fn picture(&mut self, dialog: &PictureDialog, session: &polyonga_core::Session) -> Result<Vec<u8>, String> {
+        dialog.png(&mut self.editor, session, self.viewport.renderer())
+    }
+}
+
+/// One line about what the mouse does right now.
+fn hint(ui: &egui::Ui, ed: &Editor, rect: Rect) {
+    let i18n = ed.i18n();
+    let key = if ui.input(|i| !i.raw.hovered_files.is_empty()) {
+        "hint.drop"
+    } else if ed.placing.is_some() {
+        "hint.placing"
+    } else if ed.mesh_edit.is_some() {
+        "hint.mesh"
+    } else if ed.tool == crate::editor::Tool::Paint {
+        "hint.paint"
+    } else {
+        "hint.view"
+    };
+    let (painter, theme) = (ui.painter_at(rect), ed.theme());
+    let galley = painter.layout_no_wrap(i18n.t(key).to_owned(), FontId::proportional(12.0), theme.weak);
+    let area = Align2::CENTER_BOTTOM.anchor_size(rect.center_bottom(), galley.size());
+    // Keeps the text readable in front of a model.
+    painter.rect_filled(area.expand2(egui::vec2(8.0, 2.0)), 6.0, theme.sky.gamma_multiply(0.8));
+    painter.galley(area.min, galley, theme.weak);
+}

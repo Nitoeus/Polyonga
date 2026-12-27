@@ -1,0 +1,23 @@
+[package]
+name = "polyonga-render"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+polyonga-core.workspace = true
+polyonga-geometry.workspace = true
+bytemuck.workspace = true
+egui-wgpu.workspace = true
+glam.workspace = true
+
+[dev-dependencies]
+polyonga-export.workspace = true
+tokio.workspace = true

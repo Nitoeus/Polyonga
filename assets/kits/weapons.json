@@ -1,0 +1,67 @@
+{
+  "id": "weapons",
+  "name": { "en": "Weapons & tools", "tr": "Silah ve alet" },
+  "parts": [
+    {
+      "id": "sword", "name": { "en": "Sword", "tr": "Kılıç" },
+      "objects": [
+        { "name": "blade", "shape": { "type": "extrude", "points": [[-0.07, 0], [0.07, 0], [0.06, 0.95], [0, 1.12], [-0.06, 0.95]], "depth": 0.035 }, "position": [0, 0.4, 0], "color": "metal", "modifiers": [{ "type": "bevel", "width": 0.012 }] },
+        { "name": "guard", "shape": { "type": "box", "size": [0.38, 0.07, 0.09] }, "position": [0, 0.35, 0], "color": "gold", "modifiers": [{ "type": "bevel", "width": 0.02 }] },
+        { "name": "grip", "shape": { "type": "cylinder", "radius": 0.035, "top_radius": 0.035, "height": 0.28, "sides": 8 }, "position": [0, 0.08, 0], "color": "wood_dark" },
+        { "name": "pommel", "shape": { "type": "icosphere", "radius": 0.055, "detail": 1 }, "color": "gold" }
+      ]
+    },
+    {
+      "id": "axe", "name": { "en": "Axe", "tr": "Balta" },
+      "objects": [
+        { "name": "handle", "shape": { "type": "pipe", "points": [[0, 0, 0], [0.03, 0.5, 0], [0, 1.1, 0]], "radius": 0.035, "end_radius": 0.032, "sides": 6 }, "color": "wood" },
+        { "name": "head", "shape": { "type": "extrude", "points": [[-0.1, 0], [0.08, 0], [0.32, -0.14], [0.38, 0.1], [0.32, 0.34], [0.08, 0.2], [-0.1, 0.2]], "depth": 0.08 }, "position": [0, 0.84, 0], "color": "metal", "modifiers": [{ "type": "bevel", "width": 0.02 }] }
+      ]
+    },
+    {
+      "id": "hammer", "name": { "en": "War hammer", "tr": "Savaş çekici" },
+      "objects": [
+        { "name": "handle", "shape": { "type": "cylinder", "radius": 0.04, "top_radius": 0.04, "height": 1.1, "sides": 8 }, "color": "wood_dark" },
+        { "name": "head", "shape": { "type": "box", "size": [0.62, 0.3, 0.3] }, "position": [0, 0.95, 0], "color": "stone_dark", "modifiers": [{ "type": "bevel", "width": 0.05 }] },
+        { "name": "bands", "shape": { "type": "box", "size": [0.07, 0.34, 0.34] }, "position": [0, 0.93, 0], "color": "gold", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.16 }] },
+        { "name": "wrap", "shape": { "type": "cylinder", "radius": 0.05, "top_radius": 0.05, "height": 0.3, "sides": 8 }, "position": [0, 0.06, 0], "color": "red" }
+      ]
+    },
+    {
+      "id": "bow", "name": { "en": "Bow", "tr": "Yay" },
+      "objects": [
+        { "name": "limb", "shape": { "type": "pipe", "points": [[0, 0, 0], [0.22, 0.2, 0], [0.3, 0.55, 0], [0.22, 0.9, 0], [0, 1.1, 0]], "radius": 0.03, "end_radius": 0.03, "sides": 6 }, "color": "wood" },
+        { "name": "grip", "shape": { "type": "cylinder", "radius": 0.045, "top_radius": 0.045, "height": 0.2, "sides": 8 }, "position": [0.295, 0.45, 0], "color": "wood_dark" },
+        { "name": "string", "shape": { "type": "cylinder", "radius": 0.008, "top_radius": 0.008, "height": 1.1, "sides": 4 }, "color": "white" }
+      ]
+    },
+    {
+      "id": "shield", "name": { "en": "Shield", "tr": "Kalkan" },
+      "objects": [
+        { "name": "rim", "shape": { "type": "extrude", "points": [[0, 0], [0.32, 0.26], [0.4, 0.62], [0.4, 0.98], [0, 1.06], [-0.4, 0.98], [-0.4, 0.62], [-0.32, 0.26]], "depth": 0.08 }, "color": "metal", "modifiers": [{ "type": "bevel", "width": 0.02 }] },
+        { "name": "face", "shape": { "type": "extrude", "points": [[0, 0.1], [0.25, 0.3], [0.32, 0.64], [0.32, 0.91], [0, 0.97], [-0.32, 0.91], [-0.32, 0.64], [-0.25, 0.3]], "depth": 0.06 }, "position": [0, 0, 0.04], "color": "blue" },
+        { "name": "cross_v", "shape": { "type": "box", "size": [0.09, 0.8, 0.04] }, "position": [0, 0.14, 0.07], "color": "gold" },
+        { "name": "cross_h", "shape": { "type": "box", "size": [0.6, 0.09, 0.04] }, "position": [0, 0.62, 0.07], "color": "gold" }
+      ]
+    },
+    {
+      "id": "pickaxe", "name": { "en": "Pickaxe", "tr": "Kazma" },
+      "objects": [
+        { "name": "handle", "shape": { "type": "cylinder", "radius": 0.04, "top_radius": 0.035, "height": 1.05, "sides": 7 }, "color": "wood" },
+        { "name": "head", "shape": { "type": "extrude", "points": [[-0.48, -0.12], [-0.22, 0.05], [0, 0.09], [0.22, 0.05], [0.48, -0.12], [0.25, 0.17], [0, 0.23], [-0.25, 0.17]], "depth": 0.09 }, "position": [0, 0.85, 0], "color": "metal" },
+        { "name": "socket", "shape": { "type": "box", "size": [0.13, 0.2, 0.13] }, "position": [0, 0.91, 0], "color": "dark_gray" }
+      ]
+    },
+    {
+      "id": "blaster", "name": { "en": "Blaster", "tr": "Lazer tabancası" },
+      "objects": [
+        { "name": "body", "shape": { "type": "box", "size": [0.16, 0.22, 0.75] }, "position": [0, 0.35, 0], "color": "white", "modifiers": [{ "type": "bevel", "width": 0.03 }] },
+        { "name": "grip", "shape": { "type": "box", "size": [0.12, 0.38, 0.18] }, "position": [0, 0.02, -0.28], "rotation": [14, 0, 0], "color": "dark_gray", "modifiers": [{ "type": "bevel", "width": 0.02 }] },
+        { "name": "barrel", "shape": { "type": "cylinder", "radius": 0.07, "top_radius": 0.06, "height": 0.35, "sides": 10 }, "position": [0, 0.47, 0.35], "rotation": [90, 0, 0], "color": "dark_gray" },
+        { "name": "rings", "shape": { "type": "torus", "radius": 0.08, "tube": 0.025, "segments": 10, "sides": 6 }, "position": [0, 0.47, 0.43], "rotation": [90, 0, 0], "color": "teal", "modifiers": [{ "type": "array", "count": 3, "offset": [0, 0.08, 0] }] },
+        { "name": "core", "shape": { "type": "box", "size": [0.18, 0.07, 0.36] }, "position": [0, 0.43, 0], "color": "light" },
+        { "name": "sight", "shape": { "type": "box", "size": [0.05, 0.08, 0.14] }, "position": [0, 0.57, -0.2], "color": "dark_gray" }
+      ]
+    }
+  ]
+}

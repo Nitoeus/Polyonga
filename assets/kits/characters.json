@@ -1,0 +1,76 @@
+{
+  "id": "characters",
+  "name": { "en": "Characters", "tr": "Karakterler" },
+  "parts": [
+    {
+      "id": "person", "name": { "en": "Person", "tr": "İnsan" },
+      "objects": [
+        { "name": "legs", "shape": { "type": "box", "size": [0.2, 0.5, 0.22] }, "position": [0, 0.08, 0], "color": "navy", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.12 }] },
+        { "name": "shoes", "shape": { "type": "box", "size": [0.22, 0.12, 0.34] }, "position": [0, 0, 0.05], "color": "wood_dark", "modifiers": [{ "type": "bevel", "width": 0.02 }, { "type": "mirror", "axis": "x", "offset": 0.12 }] },
+        { "name": "torso", "shape": { "type": "box", "size": [0.5, 0.55, 0.3] }, "position": [0, 0.56, 0], "color": "teal", "modifiers": [{ "type": "taper", "amount": 0.9 }, { "type": "bevel", "width": 0.04 }] },
+        { "name": "arm_l", "shape": { "type": "box", "size": [0.14, 0.42, 0.18] }, "position": [-0.42, 0.64, 0], "rotation": [0, 0, -12], "color": "teal", "modifiers": [{ "type": "bevel", "width": 0.03 }] },
+        { "name": "arm_r", "shape": { "type": "box", "size": [0.14, 0.42, 0.18] }, "position": [0.42, 0.64, 0], "rotation": [0, 0, 12], "color": "teal", "modifiers": [{ "type": "bevel", "width": 0.03 }] },
+        { "name": "hand_l", "shape": { "type": "box", "size": [0.13, 0.13, 0.16] }, "position": [-0.45, 0.53, 0], "rotation": [0, 0, -12], "color": "skin_light", "modifiers": [{ "type": "bevel", "width": 0.03 }] },
+        { "name": "hand_r", "shape": { "type": "box", "size": [0.13, 0.13, 0.16] }, "position": [0.45, 0.53, 0], "rotation": [0, 0, 12], "color": "skin_light", "modifiers": [{ "type": "bevel", "width": 0.03 }] },
+        { "name": "head", "shape": { "type": "box", "size": [0.5, 0.46, 0.46] }, "position": [0, 1.13, 0], "color": "skin_light", "modifiers": [{ "type": "bevel", "width": 0.07 }] },
+        { "name": "hair", "shape": { "type": "box", "size": [0.56, 0.2, 0.52] }, "position": [0, 1.46, -0.02], "color": "wood_dark", "modifiers": [{ "type": "bevel", "width": 0.06 }] },
+        { "name": "hair_back", "shape": { "type": "box", "size": [0.54, 0.34, 0.14] }, "position": [0, 1.24, -0.21], "color": "wood_dark", "modifiers": [{ "type": "bevel", "width": 0.04 }] },
+        { "name": "eyes", "shape": { "type": "box", "size": [0.06, 0.09, 0.03] }, "position": [0, 1.29, 0.23], "color": "black", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.11 }] }
+      ]
+    },
+    {
+      "id": "robot", "name": { "en": "Robot", "tr": "Robot" },
+      "objects": [
+        { "name": "feet", "shape": { "type": "box", "size": [0.26, 0.14, 0.4] }, "position": [0, 0, 0.03], "color": "dark_gray", "modifiers": [{ "type": "bevel", "width": 0.03 }, { "type": "mirror", "axis": "x", "offset": 0.18 }] },
+        { "name": "legs", "shape": { "type": "cylinder", "radius": 0.07, "top_radius": 0.07, "height": 0.3, "sides": 8 }, "position": [0, 0.12, 0], "color": "metal", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.18 }] },
+        { "name": "body", "shape": { "type": "box", "size": [0.72, 0.62, 0.48] }, "position": [0, 0.4, 0], "color": "orange", "modifiers": [{ "type": "bevel", "width": 0.06 }] },
+        { "name": "panel", "shape": { "type": "box", "size": [0.4, 0.26, 0.06] }, "position": [0, 0.58, 0.23], "color": "dark_gray" },
+        { "name": "buttons", "shape": { "type": "cylinder", "radius": 0.04, "top_radius": 0.04, "height": 0.05, "sides": 8 }, "position": [-0.1, 0.71, 0.25], "rotation": [90, 0, 0], "color": "light", "modifiers": [{ "type": "array", "count": 3, "offset": [0.1, 0, 0] }] },
+        { "name": "shoulders", "shape": { "type": "icosphere", "radius": 0.12, "detail": 1 }, "centered": true, "position": [0, 0.86, 0], "color": "metal", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.42 }] },
+        { "name": "arms", "shape": { "type": "cylinder", "radius": 0.06, "top_radius": 0.06, "height": 0.4, "sides": 8 }, "position": [0, 0.44, 0], "color": "metal", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.46 }] },
+        { "name": "claws", "shape": { "type": "torus", "radius": 0.08, "tube": 0.035, "segments": 10, "sides": 6, "arc": 270 }, "centered": true, "position": [0, 0.38, 0], "rotation": [90, 0, 0], "color": "dark_gray", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.46 }] },
+        { "name": "neck", "shape": { "type": "cylinder", "radius": 0.1, "top_radius": 0.1, "height": 0.1, "sides": 8 }, "position": [0, 1.02, 0], "color": "dark_gray" },
+        { "name": "head", "shape": { "type": "box", "size": [0.56, 0.4, 0.42] }, "position": [0, 1.1, 0], "color": "orange", "modifiers": [{ "type": "bevel", "width": 0.06 }] },
+        { "name": "visor", "shape": { "type": "box", "size": [0.42, 0.16, 0.06] }, "position": [0, 1.23, 0.2], "color": "black" },
+        { "name": "eyes", "shape": { "type": "cylinder", "radius": 0.05, "top_radius": 0.05, "height": 0.04, "sides": 10 }, "position": [0, 1.31, 0.22], "rotation": [90, 0, 0], "color": "water", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.1 }] },
+        { "name": "antenna", "shape": { "type": "cylinder", "radius": 0.015, "top_radius": 0.015, "height": 0.2, "sides": 5 }, "position": [0, 1.5, 0], "color": "metal" },
+        { "name": "antenna_tip", "shape": { "type": "icosphere", "radius": 0.05, "detail": 1 }, "position": [0, 1.68, 0], "color": "red" }
+      ]
+    },
+    {
+      "id": "cat", "name": { "en": "Cat", "tr": "Kedi" },
+      "objects": [
+        { "name": "body", "shape": { "type": "box", "size": [0.36, 0.34, 0.75] }, "position": [0, 0.24, 0], "color": "orange", "modifiers": [{ "type": "bevel", "width": 0.07 }] },
+        { "name": "legs", "shape": { "type": "box", "size": [0.11, 0.3, 0.12] }, "color": "orange", "modifiers": [{ "type": "bevel", "width": 0.02 }, { "type": "mirror", "axis": "x", "offset": 0.11 }, { "type": "mirror", "axis": "z", "offset": 0.26 }] },
+        { "name": "head", "shape": { "type": "box", "size": [0.42, 0.36, 0.34] }, "position": [0, 0.46, 0.44], "color": "orange", "modifiers": [{ "type": "bevel", "width": 0.06 }] },
+        { "name": "ears", "shape": { "type": "cylinder", "radius": 0.1, "top_radius": 0, "height": 0.16, "sides": 4 }, "position": [0, 0.79, 0.42], "color": "orange", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.13 }] },
+        { "name": "muzzle", "shape": { "type": "box", "size": [0.18, 0.12, 0.06] }, "position": [0, 0.5, 0.61], "color": "white", "modifiers": [{ "type": "bevel", "width": 0.02 }] },
+        { "name": "nose", "shape": { "type": "box", "size": [0.06, 0.04, 0.03] }, "position": [0, 0.59, 0.64], "color": "pink" },
+        { "name": "eyes", "shape": { "type": "box", "size": [0.05, 0.08, 0.03] }, "position": [0, 0.65, 0.61], "color": "black", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.11 }] },
+        { "name": "tail", "shape": { "type": "pipe", "points": [[0, 0.48, -0.34], [0, 0.6, -0.55], [0, 0.85, -0.62], [0, 1.0, -0.52]], "radius": 0.05, "end_radius": 0.04, "sides": 6 }, "color": "orange" }
+      ]
+    },
+    {
+      "id": "slime", "name": { "en": "Slime", "tr": "Balçık" },
+      "objects": [
+        { "name": "body", "shape": { "type": "lathe", "points": [[0, 0], [0.42, 0], [0.5, 0.12], [0.46, 0.36], [0.3, 0.56], [0, 0.64]], "segments": 12 }, "color": "green" },
+        { "name": "eyes", "shape": { "type": "icosphere", "radius": 0.08, "detail": 1 }, "centered": true, "position": [0, 0.34, 0.42], "scale": [1, 1.2, 0.6], "color": "black", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.15 }] },
+        { "name": "mouth", "shape": { "type": "box", "size": [0.12, 0.04, 0.04] }, "position": [0, 0.2, 0.47], "color": "leaf_dark" }
+      ]
+    },
+    {
+      "id": "chicken", "name": { "en": "Chicken", "tr": "Tavuk" },
+      "objects": [
+        { "name": "body", "shape": { "type": "box", "size": [0.4, 0.38, 0.52] }, "position": [0, 0.2, 0], "color": "white", "modifiers": [{ "type": "bevel", "width": 0.09 }] },
+        { "name": "head", "shape": { "type": "box", "size": [0.26, 0.32, 0.24] }, "position": [0, 0.48, 0.24], "color": "white", "modifiers": [{ "type": "bevel", "width": 0.05 }] },
+        { "name": "beak", "shape": { "type": "cylinder", "radius": 0.07, "top_radius": 0, "height": 0.13, "sides": 4 }, "position": [0, 0.63, 0.35], "rotation": [90, 0, 0], "color": "yellow" },
+        { "name": "comb", "shape": { "type": "extrude", "points": [[-0.1, 0], [0.1, 0], [0.1, 0.1], [0.05, 0.05], [0, 0.12], [-0.05, 0.05], [-0.1, 0.08]], "depth": 0.06 }, "position": [0, 0.79, 0.24], "rotation": [0, 90, 0], "color": "red" },
+        { "name": "wings", "shape": { "type": "box", "size": [0.06, 0.2, 0.3] }, "position": [0, 0.3, -0.02], "color": "light_gray", "modifiers": [{ "type": "bevel", "width": 0.02 }, { "type": "mirror", "axis": "x", "offset": 0.22 }] },
+        { "name": "tail", "shape": { "type": "wedge", "size": [0.2, 0.24, 0.2] }, "position": [0, 0.42, -0.3], "color": "white" },
+        { "name": "legs", "shape": { "type": "box", "size": [0.04, 0.22, 0.04] }, "color": "yellow", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.1 }] },
+        { "name": "feet", "shape": { "type": "box", "size": [0.12, 0.03, 0.16] }, "position": [0, 0, 0.04], "color": "yellow", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.1 }] },
+        { "name": "eyes", "shape": { "type": "box", "size": [0.02, 0.05, 0.05] }, "position": [0, 0.66, 0.28], "color": "black", "modifiers": [{ "type": "mirror", "axis": "x", "offset": 0.13 }] }
+      ]
+    }
+  ]
+}

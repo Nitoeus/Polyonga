@@ -1,0 +1,120 @@
+<div align="center">
+  <img src="assets/logo/polyonga.png" alt="" width="96" height="96" />
+  <h1>Polyonga</h1>
+  <p><strong>Windows için basit, modüler parçalarla low poly 3D modelleme.</strong></p>
+  <p>Hazır parça ve şekillerle modelinizi elle kurun<br />ya da aynı düzenlenebilir parçaları kullanan bir yapay zekaya tarif edin.</p>
+  <p>
+    <a href="https://github.com/Nitoeus/Polyonga/releases/latest"><strong>İndir</strong></a> ·
+    <a href="docs/guide.tr.md">Kılavuz</a> ·
+    <a href="CHANGELOG.md">Sürüm geçmişi</a> ·
+    <a href="LICENSE">GPL-3.0</a>
+  </p>
+  <p><a href="README.md">English</a> · <strong>Türkçe</strong></p>
+</div>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-tr-dark.png" />
+    <img src="docs/images/hero-tr-light.png" alt="Polyonga ve parçalarıyla kurulmuş küçük bir bahçe" width="1000" />
+  </picture>
+</p>
+
+## Neler yapar
+
+### Parçalar ve şekiller
+
+Bir parça seçin, koymak istediğiniz yere tıklayın, bu kadar. Yedi pakette binalar, doğa, mobilya, araçlar, karakterler, zindan parçaları ve aletler var; yaptıklarınız da kendi paketinizin parçası olabilir.
+
+17 şeklin ayarları her zaman değiştirilebilir. Bir çizgi çizip hacim verin ya da döndürün, şekilleri birbirinden kesin; kenar yumuşatma, tekrarlama, burkma ve bükme gibi değiştiricileri üst üste ekleyin.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/shapes-tr-dark.png" />
+    <img src="docs/images/shapes-tr-light.png" alt="Değiştiricilerle kristal halkasına dönüşen tek bir silindir" width="900" />
+  </picture>
+</p>
+
+### Serbest düzenleme
+
+Her şekli serbest modele çevirip noktalarını, kenarlarını ve yüzeylerini taşıyın. Yüzey çıkartın, içe alın, bölün, halka kesin ve yüzeyleri tek tek boyayın.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/mesh-tr-dark.png" />
+    <img src="docs/images/mesh-tr-light.png" alt="Bir kulenin yüzeylerini düzenleme" width="900" />
+  </picture>
+</p>
+
+### Oyun, baskı ve resim için hazır
+
+Oyun motorları için GLB, ayrıca OBJ, 3D baskı için STL ya da 16 yöne kadar resim ve sprite şeridi olarak dışa aktarın. OBJ biçimindeki modeller projeye eklenebilir.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/sprites-tr-dark.png" />
+    <img src="docs/images/sprites-tr-light.png" alt="Bir arabayı sekiz yönden sprite olarak kaydetme" width="900" />
+  </picture>
+</p>
+
+### Yapay zeka ile modelleme
+
+[Claude Code](https://code.claude.com), açık pencerede gözünüzün önünde model kurabilir; her adımı geri alınabilir. Programın içindeki sohbet aynı işi Claude API ile yapar. İkisi de isteğe bağlıdır.
+
+Bütün ayrıntılar **[kılavuzda](docs/guide.tr.md)**.
+
+## İndirme
+
+Windows 10 veya 11 (64 bit) ve DirectX 12 ya da Vulkan destekli bir ekran kartı sürücüsü gerekir. [Son sürüm](https://github.com/Nitoeus/Polyonga/releases/latest) sayfasından birini indirin:
+
+| Dosya | |
+| --- | --- |
+| `Polyonga-*-Setup.exe` | Kurulum, yönetici izni istemez |
+| `Polyonga-*-Portable.zip` | Taşınabilir, kurulum gerektirmez |
+
+Dosyalar imzalı değildir, bu yüzden Windows SmartScreen uyarı gösterebilir. İndirdiğiniz dosyayı aynı sürümdeki `SHA256SUMS.txt` ile karşılaştırabilirsiniz:
+
+```powershell
+Get-FileHash .\Polyonga-*-Setup.exe
+```
+
+## Kullanım
+
+Soldan bir parça seçin ve yerleştirmek için görünüme tıklayın. Sonra:
+
+| Girdi | |
+| --- | --- |
+| Sağ tuş, orta tuş, tekerlek | Etrafında dön, kaydır, yakınlaştır |
+| <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>B</kbd> | Seç, taşı, döndür, ölçekle, boya |
+| <kbd>F</kbd> | Seçime odaklan |
+| <kbd>Tab</kbd> | Nokta, kenar ve yüzeyleri düzenle |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Geri al |
+
+Hepsi Görünüm menüsündeki **Kontroller** penceresindedir. Arayüz Türkçe ve İngilizcedir; koyu ve açık teması vardır.
+
+## Güncelleme
+
+Polyonga açılırken GitHub'da yeni sürüm olup olmadığına bakar ve yalnızca haber verir. Siz **İndir** düğmesine basmadan hiçbir şey indirilmez; kurulum dosyası çalıştırılmadan önce SHA-256 değeriyle doğrulanır. Taşınabilir sürüm bunun yerine indirme sayfasını açar. Denetim ayarlardan kapatılabilir.
+
+## Güvenlik ve gizlilik
+
+- Hesap ve izleme yoktur. Modelleriniz bilgisayarınızda kalır.
+- Polyonga internete iki iş için bağlanır: GitHub'da güncelleme aramak ve kullanırsanız sohbet. Sohbet; mesajlarınızı, projenin içeriğini ve önizleme resimlerini Anthropic'in Claude API'sine gönderir.
+- Claude Code yalnızca bu bilgisayar üzerinden, her açılışta değişen gizli bir anahtarla bağlanır. Ayarlardan kapatılabilir.
+- API anahtarı isteğe bağlıdır; yalnızca ortam değişkeninden veya `.env` dosyasından okunur. Polyonga onu hiçbir yere kaydetmez.
+- Ayarlar, kendi paketleriniz ve kaydedilmemiş işin bir kopyası `%APPDATA%\polyonga` klasöründedir; **şifrelenmez**.
+
+## Derleme
+
+MSVC derleme araçlarıyla [Rust](https://rustup.rs) gerekir:
+
+```powershell
+cargo run --release
+```
+
+Testler, paketleme ve kodun yapısı [Polyonga geliştirme](docs/development.tr.md) sayfasındadır.
+
+## Lisans
+
+[GNU GPL v3.0](LICENSE) — © 2026 Nitoeus.
+
+Bütün parçaların lisansları her indirmenin `licenses` klasöründedir. Polyonga ile yaptıklarınız, hazır parçaları içerse de sizindir.

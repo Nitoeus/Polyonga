@@ -1,0 +1,84 @@
+{
+  "id": "nature",
+  "name": { "en": "Nature", "tr": "Doğa" },
+  "parts": [
+    {
+      "id": "tree", "name": { "en": "Tree", "tr": "Ağaç" },
+      "objects": [
+        { "name": "trunk", "shape": { "type": "cylinder", "radius": 0.16, "top_radius": 0.1, "height": 1.1, "sides": 7 }, "color": "wood_dark" },
+        { "name": "branch", "shape": { "type": "pipe", "points": [[0, 0.7, 0], [0.25, 0.95, 0.05], [0.35, 1.15, 0.05]], "radius": 0.06, "end_radius": 0.04, "sides": 5 }, "color": "wood_dark" },
+        { "name": "crown", "shape": { "type": "rock", "radius": 0.75, "detail": 1, "roughness": 0.2, "seed": 4 }, "position": [0, 0.95, 0], "color": "leaf" },
+        { "name": "crown_side", "shape": { "type": "rock", "radius": 0.45, "detail": 1, "roughness": 0.2, "seed": 9 }, "position": [0.45, 1.0, 0.15], "color": "leaf_light" },
+        { "name": "crown_top", "shape": { "type": "rock", "radius": 0.42, "detail": 1, "roughness": 0.2, "seed": 2 }, "position": [-0.2, 1.75, -0.05], "color": "leaf_light" }
+      ]
+    },
+    {
+      "id": "pine", "name": { "en": "Pine", "tr": "Çam" },
+      "objects": [
+        { "name": "trunk", "shape": { "type": "cylinder", "radius": 0.13, "top_radius": 0.1, "height": 0.5, "sides": 6 }, "color": "wood_dark" },
+        { "name": "layer_1", "shape": { "type": "cylinder", "radius": 0.75, "top_radius": 0.2, "height": 0.8, "sides": 8 }, "position": [0, 0.4, 0], "color": "leaf_dark" },
+        { "name": "layer_2", "shape": { "type": "cylinder", "radius": 0.58, "top_radius": 0.14, "height": 0.75, "sides": 8 }, "position": [0, 0.95, 0], "rotation": [0, 22, 0], "color": "leaf_dark" },
+        { "name": "layer_3", "shape": { "type": "cylinder", "radius": 0.42, "top_radius": 0, "height": 0.85, "sides": 8 }, "position": [0, 1.5, 0], "color": "leaf" }
+      ]
+    },
+    {
+      "id": "palm", "name": { "en": "Palm", "tr": "Palmiye" },
+      "objects": [
+        { "name": "trunk", "shape": { "type": "pipe", "points": [[0, 0, 0], [0.08, 0.6, 0], [0.22, 1.2, 0], [0.42, 1.8, 0]], "radius": 0.13, "end_radius": 0.08, "sides": 7 }, "color": "wood" },
+        {
+          "name": "leaves", "shape": { "type": "extrude", "points": [[0, 0], [0.35, 0.2], [0.75, 0.05], [1, -0.35], [0.72, -0.08], [0.35, 0.04]], "depth": 0.26, "taper": 0.6 },
+          "position": [0.42, 1.8, 0], "color": "leaf", "modifiers": [{ "type": "radial_array", "count": 7, "axis": "y", "radius": 0 }]
+        },
+        { "name": "coconuts", "shape": { "type": "icosphere", "radius": 0.08, "detail": 1 }, "centered": true, "position": [0.42, 1.74, 0], "color": "dirt", "modifiers": [{ "type": "radial_array", "count": 3, "axis": "y", "radius": 0.1 }] }
+      ]
+    },
+    {
+      "id": "bush", "name": { "en": "Bush", "tr": "Çalı" },
+      "objects": [
+        { "name": "bush", "shape": { "type": "rock", "radius": 0.45, "detail": 1, "roughness": 0.2, "seed": 3 }, "color": "leaf" },
+        { "name": "bush_side", "shape": { "type": "rock", "radius": 0.3, "detail": 1, "roughness": 0.2, "seed": 6 }, "position": [0.4, 0, 0.12], "color": "leaf_light" },
+        { "name": "bush_back", "shape": { "type": "rock", "radius": 0.32, "detail": 1, "roughness": 0.2, "seed": 8 }, "position": [-0.35, 0, -0.15], "color": "leaf_dark" }
+      ]
+    },
+    {
+      "id": "rock", "name": { "en": "Rocks", "tr": "Kayalar" },
+      "objects": [
+        { "name": "rock_big", "shape": { "type": "rock", "radius": 0.55, "roughness": 0.35, "seed": 5 }, "color": "stone" },
+        { "name": "rock_mid", "shape": { "type": "rock", "radius": 0.32, "roughness": 0.35, "seed": 12 }, "position": [0.62, 0, 0.2], "color": "stone_dark" },
+        { "name": "rock_small", "shape": { "type": "rock", "radius": 0.18, "roughness": 0.35, "seed": 7 }, "position": [0.2, 0, 0.62], "color": "stone" }
+      ]
+    },
+    {
+      "id": "mushroom", "name": { "en": "Mushroom", "tr": "Mantar" },
+      "objects": [
+        { "name": "stem", "shape": { "type": "cylinder", "radius": 0.12, "top_radius": 0.08, "height": 0.4, "sides": 8 }, "color": "white" },
+        { "name": "cap", "shape": { "type": "sphere", "radius": 0.34, "segments": 10, "rings": 4, "coverage": 0.5 }, "position": [0, 0.36, 0], "scale": [1, 0.8, 1], "color": "red" },
+        { "name": "dots", "shape": { "type": "cylinder", "radius": 0.055, "top_radius": 0.045, "height": 0.04, "sides": 6 }, "position": [0, 0.52, 0], "rotation": [0, 18, 0], "color": "white", "modifiers": [{ "type": "bend", "angle": 0 }, { "type": "radial_array", "count": 5, "axis": "y", "radius": 0.24 }] },
+        { "name": "dot_top", "shape": { "type": "cylinder", "radius": 0.08, "top_radius": 0.06, "height": 0.04, "sides": 6 }, "position": [0, 0.61, 0], "color": "white" }
+      ]
+    },
+    {
+      "id": "flower", "name": { "en": "Flower", "tr": "Çiçek" },
+      "objects": [
+        { "name": "stem", "shape": { "type": "pipe", "points": [[0, 0, 0], [0.02, 0.25, 0], [0, 0.5, 0]], "radius": 0.02, "end_radius": 0.018, "sides": 5 }, "color": "leaf" },
+        { "name": "petals", "shape": { "type": "icosphere", "radius": 0.09, "detail": 1 }, "centered": true, "position": [0, 0.52, 0], "scale": [1, 0.4, 1], "color": "pink", "modifiers": [{ "type": "radial_array", "count": 6, "axis": "y", "radius": 0.12 }] },
+        { "name": "center", "shape": { "type": "icosphere", "radius": 0.07, "detail": 1 }, "centered": true, "position": [0, 0.54, 0], "scale": [1, 0.7, 1], "color": "yellow" },
+        { "name": "leaf", "shape": { "type": "extrude", "points": [[0, 0], [0.1, 0.07], [0.24, 0.08], [0.1, 0.02]], "depth": 0.08 }, "position": [0.01, 0.12, 0], "color": "leaf_light", "modifiers": [{ "type": "radial_array", "count": 2, "axis": "y" }] }
+      ]
+    },
+    {
+      "id": "ground", "name": { "en": "Grass block", "tr": "Çim blok" },
+      "objects": [
+        { "name": "dirt", "shape": { "type": "box", "size": [2, 0.4, 2] }, "color": "dirt" },
+        { "name": "grass", "shape": { "type": "box", "size": [2, 0.15, 2] }, "position": [0, 0.4, 0], "color": "grass" }
+      ]
+    },
+    {
+      "id": "log", "name": { "en": "Log", "tr": "Kütük" },
+      "objects": [
+        { "name": "log", "shape": { "type": "cylinder", "radius": 0.2, "top_radius": 0.18, "height": 1.2, "sides": 8 }, "centered": true, "position": [0, 0.19, 0], "rotation": [0, 0, 90], "colors": ["wood_dark", "wood_light", "wood_light"] },
+        { "name": "stub", "shape": { "type": "cylinder", "radius": 0.07, "top_radius": 0.05, "height": 0.2, "sides": 6 }, "position": [0.2, 0.3, 0.05], "rotation": [20, 0, -25], "colors": ["wood_dark", "wood_light"] }
+      ]
+    }
+  ]
+}

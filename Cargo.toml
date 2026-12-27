@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.0.0"
+authors = ["Nitoeus"]
+license = "GPL-3.0-only"
+repository = "https://github.com/Nitoeus/Polyonga"
+publish = false
+edition = "2024"
+rust-version = "1.95"
+
+[workspace.dependencies]
+polyonga-geometry = { path = "crates/geometry" }
+polyonga-core = { path = "crates/core" }
+polyonga-render = { path = "crates/render" }
+polyonga-export = { path = "crates/export" }
+polyonga-ai = { path = "crates/ai" }
+
+base64 = "0.23"
+bytemuck = { version = "1.25", features = ["derive"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu"] }
+egui-wgpu = "0.38"
+egui_kittest = { version = "0.38", features = ["eframe", "wgpu"] }
+glam = { version = "0.34", features = ["serde", "bytemuck"] }
+png = "0.18"
+rfd = "0.18"
+rmcp = { version = "3", default-features = false, features = ["server", "transport-io"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", default-features = false, features = ["rt", "macros"] }
+ureq = { version = "3", features = ["json"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Mesh math is too slow without optimization, also in tests.
+[profile.dev.package.polyonga-geometry]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1

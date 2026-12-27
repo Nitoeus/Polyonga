@@ -1,0 +1,119 @@
+{
+  "id": "building",
+  "name": { "en": "Building", "tr": "Bina" },
+  "parts": [
+    {
+      "id": "wall", "name": { "en": "Wall", "tr": "Duvar" },
+      "objects": [
+        { "name": "wall", "shape": { "type": "box", "size": [2, 2, 0.2] }, "color": "white" },
+        { "name": "base", "shape": { "type": "box", "size": [2, 0.25, 0.28] }, "color": "stone" }
+      ]
+    },
+    {
+      "id": "wall_window", "name": { "en": "Wall with window", "tr": "Pencereli duvar" },
+      "objects": [
+        {
+          "name": "wall", "shape": { "type": "box", "size": [2, 2, 0.2] }, "color": "white",
+          "cut": [{ "name": "opening", "shape": { "type": "box", "size": [0.8, 0.8, 0.6] }, "position": [0, 0.75, 0], "color": "white" }]
+        },
+        { "name": "base", "shape": { "type": "box", "size": [2, 0.25, 0.28] }, "color": "stone" },
+        { "name": "glass", "shape": { "type": "box", "size": [0.8, 0.8, 0.04] }, "position": [0, 0.75, 0], "color": "glass" },
+        {
+          "name": "frame", "shape": { "type": "box", "size": [0.96, 0.96, 0.28] }, "position": [0, 0.67, 0], "color": "wood",
+          "cut": [{ "name": "hole", "shape": { "type": "box", "size": [0.76, 0.76, 0.6] }, "position": [0, 0.1, 0], "color": "wood" }]
+        },
+        { "name": "bar_v", "shape": { "type": "box", "size": [0.06, 0.8, 0.08] }, "position": [0, 0.75, 0], "color": "wood" },
+        { "name": "bar_h", "shape": { "type": "box", "size": [0.8, 0.06, 0.08] }, "position": [0, 1.12, 0], "color": "wood" },
+        { "name": "sill", "shape": { "type": "box", "size": [1.1, 0.08, 0.4] }, "position": [0, 0.62, 0], "color": "wood_dark" }
+      ]
+    },
+    {
+      "id": "wall_door", "name": { "en": "Wall with door", "tr": "Kapılı duvar" },
+      "objects": [
+        {
+          "name": "wall", "shape": { "type": "box", "size": [2, 2, 0.2] }, "color": "white",
+          "cut": [{ "name": "opening", "shape": { "type": "box", "size": [0.8, 1.7, 0.6] }, "position": [0, -0.1, 0], "color": "white" }]
+        },
+        { "name": "door", "shape": { "type": "box", "size": [0.8, 1.6, 0.08] }, "color": "wood" },
+        { "name": "panel", "shape": { "type": "box", "size": [0.5, 0.45, 0.12] }, "position": [0, 0.95, 0], "color": "wood_dark" },
+        { "name": "panel", "shape": { "type": "box", "size": [0.5, 0.55, 0.12] }, "position": [0, 0.2, 0], "color": "wood_dark" },
+        { "name": "knob", "shape": { "type": "icosphere", "radius": 0.05, "detail": 1 }, "centered": true, "position": [0.32, 0.78, 0.08], "color": "gold" },
+        { "name": "post_l", "shape": { "type": "box", "size": [0.12, 1.72, 0.28] }, "position": [-0.46, 0, 0], "color": "wood_dark" },
+        { "name": "post_r", "shape": { "type": "box", "size": [0.12, 1.72, 0.28] }, "position": [0.46, 0, 0], "color": "wood_dark" },
+        { "name": "lintel", "shape": { "type": "box", "size": [1.14, 0.14, 0.32] }, "position": [0, 1.6, 0], "color": "wood_dark" }
+      ]
+    },
+    {
+      "id": "floor", "name": { "en": "Wooden floor", "tr": "Ahşap zemin" },
+      "objects": [
+        {
+          "name": "planks", "shape": { "type": "box", "size": [0.38, 0.1, 2] }, "position": [-0.8, 0, 0], "colors": ["wood_dark", "wood"],
+          "modifiers": [{ "type": "bevel", "width": 0.015 }, { "type": "array", "count": 5, "offset": [0.4, 0, 0] }]
+        }
+      ]
+    },
+    {
+      "id": "roof", "name": { "en": "Gable roof", "tr": "Beşik çatı" },
+      "objects": [
+        { "name": "attic", "shape": { "type": "roof", "size": [2, 1, 2] }, "colors": ["white", "white", "white"] },
+        { "name": "slope_r", "shape": { "type": "box", "size": [1.62, 0.12, 2.3] }, "position": [0.58, 0.46, 0], "rotation": [0, 0, -45], "color": "brick" },
+        { "name": "slope_l", "shape": { "type": "box", "size": [1.62, 0.12, 2.3] }, "position": [-0.58, 0.46, 0], "rotation": [0, 0, 45], "color": "brick" },
+        { "name": "ridge", "shape": { "type": "box", "size": [0.2, 0.16, 2.4] }, "position": [0, 1.06, 0], "color": "wood_dark" }
+      ]
+    },
+    {
+      "id": "roof_hip", "name": { "en": "Hip roof", "tr": "Kırma çatı" },
+      "objects": [
+        { "name": "roof", "shape": { "type": "roof", "size": [2.4, 1, 2.4], "ridge": 0.35 }, "position": [0, 0.1, 0], "color": "navy" },
+        { "name": "eave", "shape": { "type": "box", "size": [2.4, 0.1, 2.4] }, "color": "wood_dark" }
+      ]
+    },
+    {
+      "id": "chimney", "name": { "en": "Chimney", "tr": "Baca" },
+      "objects": [
+        { "name": "stack", "shape": { "type": "box", "size": [0.4, 0.9, 0.4] }, "color": "brick" },
+        { "name": "cap", "shape": { "type": "box", "size": [0.52, 0.12, 0.52] }, "position": [0, 0.9, 0], "color": "stone_dark" },
+        { "name": "pot", "shape": { "type": "tube", "radius": 0.13, "thickness": 0.04, "height": 0.2, "sides": 8 }, "position": [0, 1.02, 0], "color": "brick" }
+      ]
+    },
+    {
+      "id": "stairs", "name": { "en": "Stairs", "tr": "Merdiven" },
+      "objects": [
+        { "name": "stairs", "shape": { "type": "stairs", "size": [1, 1, 1.4], "steps": 5 }, "colors": ["stone_dark", "stone", "stone_dark"] }
+      ]
+    },
+    {
+      "id": "fence", "name": { "en": "Fence", "tr": "Çit" },
+      "objects": [
+        {
+          "name": "pickets", "shape": { "type": "extrude", "points": [[-0.1, 0], [0.1, 0], [0.1, 0.75], [0, 0.88], [-0.1, 0.75]], "depth": 0.06 },
+          "position": [-0.8, 0, 0], "color": "white", "modifiers": [{ "type": "array", "count": 5, "offset": [0.4, 0, 0] }]
+        },
+        { "name": "rails", "shape": { "type": "box", "size": [2, 0.1, 0.06] }, "position": [0, 0.2, -0.06], "color": "light_gray", "modifiers": [{ "type": "array", "count": 2, "offset": [0, 0.36, 0] }] }
+      ]
+    },
+    {
+      "id": "house", "name": { "en": "Small house", "tr": "Küçük ev" },
+      "objects": [
+        { "name": "base", "shape": { "type": "box", "size": [2.5, 0.2, 2.1] }, "color": "stone" },
+        {
+          "name": "walls", "shape": { "type": "box", "size": [2.3, 1.5, 1.9] }, "position": [0, 0.2, 0], "color": "white",
+          "join": [{ "name": "gable", "shape": { "type": "roof", "size": [1.9, 0.95, 2.3] }, "position": [0, 1.49, 0], "rotation": [0, 90, 0], "color": "white" }]
+        },
+        { "name": "slope_front", "shape": { "type": "box", "size": [2.7, 0.12, 1.58] }, "position": [0, 2.13, 0.55], "rotation": [45, 0, 0], "color": "red" },
+        { "name": "slope_back", "shape": { "type": "box", "size": [2.7, 0.12, 1.58] }, "position": [0, 2.13, -0.55], "rotation": [-45, 0, 0], "color": "red" },
+        { "name": "door_frame", "shape": { "type": "box", "size": [0.62, 1.12, 0.1] }, "position": [-0.5, 0.2, 0.95], "color": "wood_dark" },
+        { "name": "door", "shape": { "type": "box", "size": [0.48, 1.02, 0.14] }, "position": [-0.5, 0.2, 0.95], "color": "wood" },
+        { "name": "knob", "shape": { "type": "icosphere", "radius": 0.035, "detail": 1 }, "centered": true, "position": [-0.33, 0.7, 1.04], "color": "gold" },
+        { "name": "step", "shape": { "type": "box", "size": [0.8, 0.1, 0.3] }, "position": [-0.5, 0, 1.18], "color": "stone_dark" },
+        { "name": "window_frame", "shape": { "type": "box", "size": [0.66, 0.66, 0.1] }, "position": [0.5, 0.72, 0.95], "color": "wood_dark" },
+        { "name": "window", "shape": { "type": "box", "size": [0.52, 0.52, 0.12] }, "position": [0.5, 0.79, 0.95], "color": "glass" },
+        { "name": "window_bar", "shape": { "type": "box", "size": [0.05, 0.52, 0.14] }, "position": [0.5, 0.79, 0.95], "color": "wood_dark" },
+        { "name": "side_window_frame", "shape": { "type": "box", "size": [0.1, 0.66, 0.66] }, "position": [1.15, 0.72, 0], "color": "wood_dark" },
+        { "name": "side_window", "shape": { "type": "box", "size": [0.12, 0.52, 0.52] }, "position": [1.15, 0.79, 0], "color": "glass" },
+        { "name": "chimney", "shape": { "type": "box", "size": [0.3, 1.0, 0.3] }, "position": [0.7, 2.0, -0.45], "color": "brick" },
+        { "name": "chimney_cap", "shape": { "type": "box", "size": [0.4, 0.1, 0.4] }, "position": [0.7, 3.0, -0.45], "color": "stone_dark" }
+      ]
+    }
+  ]
+}
