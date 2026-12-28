@@ -99,7 +99,11 @@ pub fn show(
     let Some(mut dialog) = ed.dialog.take() else { return };
     let mut keep = true;
     let response = Modal::new(Id::unique("dialog")).frame(ed.theme().dialog_frame()).show(ctx, |ui| {
-        ui.set_width(if matches!(dialog, Dialog::Picture(_)) { 540.0 } else { 440.0 });
+        ui.set_width(match dialog {
+            Dialog::Picture(_) => 540.0,
+            Dialog::Ai(_) => 480.0,
+            _ => 440.0,
+        });
         keep = match &mut dialog {
             Dialog::Unsaved(next) => unsaved(ui, ed, session, next),
             Dialog::Recover(doc) => recover(ui, ed, session, doc),

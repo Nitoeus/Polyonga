@@ -61,6 +61,8 @@ pub struct Editor {
     pub placing: Option<Placing>,
     pub draw2d: Option<Draw2d>,
     pub dialog: Option<Dialog>,
+    /// Names of the AI programs that can use Polyonga.
+    pub connected: Vec<&'static str>,
     /// Palette color used by the paint tool and for new shapes.
     pub swatch: u16,
     pub left_tab: LeftTab,
@@ -101,6 +103,7 @@ impl Editor {
             placing: None,
             draw2d: None,
             dialog: None,
+            connected: Vec::new(),
             swatch: 0,
             left_tab: LeftTab::Parts,
             search: String::new(),

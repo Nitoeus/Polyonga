@@ -14,7 +14,8 @@ use polyonga::panels::chat::ChatPanel;
 use polyonga_ai::Toolbox;
 use polyonga_ai::chat::Chat;
 use polyonga_ai::connect::programs;
-use polyonga_core::Lang;
+use polyonga_core::geometry::Shape;
+use polyonga_core::{Lang, Object, Session};
 use serde_json::json;
 use std::time::Duration;
 
@@ -110,6 +111,45 @@ fn chooses_and_adds_an_ai() {
 }
 
 #[test]
+fn undoes_a_whole_answer() {
+    let mut ui = start(vec2(1360.0, 840.0), Lang::Tr, true);
+    let shared = ui.state().shared.clone();
+    let add = |session: &mut Session, name: &str, x: f32| {
+        let mut object = Object::new(name, Some(Shape::all().remove(1)));
+        object.transform.position.x = x;
+        session.edit(|doc| doc.add(object)).unwrap()
+    };
+    let own = add(&mut shared.lock(), "Kule", 0.0);
+    ui.state_mut().editor.left_tab = LeftTab::Chat;
+    let tools = ["get_scene", "add_objects", "render_preview"];
+    ui.state_mut().chat.replay("Yanına iki kule ekle", &tools, &mut shared.lock(), |session| {
+        add(session, "Kule 2", 2.0);
+        add(session, "Kule 3", 4.0);
+    });
+    ui.run();
+    click(&mut ui, "Göster");
+    assert_eq!(shared.lock().selection.len(), 2);
+    ui.state_mut().editor.connected = vec!["Claude Code"];
+    ui.run();
+    ui.get_by_label("Claude Code bağlı");
+    ui.get_by_label("Seçili: 2");
+    shot(&mut ui, "answer");
+
+    // Later changes of the user are not lost with it.
+    let later = add(&mut shared.lock(), "Kule 4", 6.0);
+    ui.run();
+    assert!(ui.query_by_label("Göster").is_none());
+    shared.lock().undo();
+    assert!(shared.lock().doc().get(later).is_none());
+    ui.run();
+    let undo = ui.get_all_by_label("Geri al").find(|n| n.rect().top() > 60.0).unwrap();
+    undo.click();
+    ui.run();
+    assert_eq!(object_count(&ui), 1);
+    assert!(shared.lock().doc().get(own).is_some());
+}
+
+#[test]
 fn connects_programs() {
     let home = data_dir().join("home");
     for folder in [".claude", ".cursor", ".gemini/config"] {
@@ -122,6 +162,7 @@ fn connects_programs() {
     ui.run();
     click(&mut ui, "Claude Code: Connect");
     ui.get_by_label("Claude Code: Disconnect");
+    assert_eq!(ui.state().editor.connected, ["Claude Code"]);
     assert!(std::fs::read_to_string(home.join(".claude.json")).unwrap().contains("polyonga"));
     shot(&mut ui, "ai_programs");
     drop(ui);

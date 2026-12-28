@@ -1,8 +1,10 @@
-//! Design tokens. Surfaces are separated by contrast, spacing and soft shadows, not lines.
+//! Design tokens. Surfaces are separated by contrast, spacing and soft shadows, and edges that are barely lighter.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, vec2};
 
 pub const RADIUS: u8 = 8;
+/// Corners of the panels around the 3D view.
+pub const PANEL_RADIUS: u8 = 10;
 /// Font family of titles, installed by `fonts`.
 pub const BOLD: &str = "bold";
 pub const GAP: f32 = 8.0;
@@ -13,16 +15,20 @@ pub struct Theme {
     /// Behind the panels.
     pub base: Color32,
     pub panel: Color32,
+    /// Outline of panels, hardly different from their surface.
+    pub panel_edge: Color32,
     /// Controls and cards on a panel.
     pub raised: Color32,
     pub hover: Color32,
-    /// Column with the main sections.
-    pub rail: Color32,
     /// Group of settings on a panel, and the controls on such a card.
     pub card: Color32,
+    pub card_edge: Color32,
     pub field: Color32,
     /// Text fields and wells.
     pub sunken: Color32,
+    pub sunken_edge: Color32,
+    /// Outline of what floats over other things: dialogs, menus and tools.
+    pub float_edge: Color32,
     pub text: Color32,
     pub weak: Color32,
     pub accent: Color32,
@@ -43,14 +49,17 @@ const fn rgb(hex: u32) -> Color32 {
 impl Theme {
     pub const DARK: Self = Self {
         dark: true,
-        base: rgb(0x14161b),
+        base: rgb(0x0e1013),
         panel: rgb(0x1d2027),
+        panel_edge: rgb(0x23262e),
         raised: rgb(0x2a2e38),
         hover: rgb(0x363b48),
-        rail: rgb(0x171920),
         card: rgb(0x262a33),
+        card_edge: rgb(0x2c303a),
         field: rgb(0x191c22),
         sunken: rgb(0x16181e),
+        sunken_edge: rgb(0x1c1f26),
+        float_edge: rgb(0x2a2e37),
         text: rgb(0xe8eaf0),
         weak: rgb(0x9aa1b1),
         accent: rgb(0x45c9a5),
@@ -64,14 +73,17 @@ impl Theme {
 
     pub const LIGHT: Self = Self {
         dark: false,
-        base: rgb(0xd9dde5),
+        base: rgb(0xd2d7e0),
         panel: rgb(0xf0f2f6),
+        panel_edge: rgb(0xe8ebf1),
         raised: rgb(0xe3e6ed),
         hover: rgb(0xd5dae4),
-        rail: rgb(0xe4e8ef),
         card: rgb(0xffffff),
+        card_edge: rgb(0xebeef3),
         field: rgb(0xedf0f5),
         sunken: rgb(0xffffff),
+        sunken_edge: rgb(0xe8ebf1),
+        float_edge: rgb(0xe4e8ee),
         text: rgb(0x20242e),
         weak: rgb(0x5d6578),
         accent: rgb(0x0f7f6b),
@@ -97,13 +109,18 @@ impl Theme {
     }
 
     pub fn panel_frame(&self) -> egui::Frame {
-        egui::Frame::new().fill(self.panel).inner_margin(Margin::same(12))
+        egui::Frame::new()
+            .fill(self.panel)
+            .stroke(Stroke::new(1.0, self.panel_edge))
+            .corner_radius(PANEL_RADIUS)
+            .inner_margin(Margin::same(12))
     }
 
     /// Floating surface over the 3D view.
     pub fn float_frame(&self) -> egui::Frame {
         egui::Frame::new()
             .fill(self.panel)
+            .stroke(Stroke::new(1.0, self.float_edge))
             .corner_radius(CornerRadius::same(RADIUS + 4))
             .inner_margin(Margin::same(6))
             .shadow(self.shadow())
@@ -141,7 +158,7 @@ impl Theme {
         visuals.weak_text_color = Some(self.weak);
         visuals.panel_fill = self.panel;
         visuals.window_fill = self.panel;
-        visuals.window_stroke = Stroke::NONE;
+        visuals.window_stroke = Stroke::new(1.0, self.float_edge);
         visuals.window_corner_radius = CornerRadius::same(12);
         visuals.menu_corner_radius = CornerRadius::same(RADIUS + 2);
         visuals.window_shadow = self.shadow();

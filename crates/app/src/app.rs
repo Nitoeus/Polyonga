@@ -10,10 +10,11 @@ use crate::recovery::Recovery;
 use crate::settings::Settings;
 use crate::shortcuts;
 use crate::system::Clipboard;
+use crate::theme::GAP;
 use crate::thumbnails::Thumbnails;
 use crate::updater::Updater;
 use crate::viewport::{View, Viewport};
-use eframe::egui::{self, Align2, CentralPanel, FontId, Frame, Panel, Rect, ViewportCommand};
+use eframe::egui::{self, Align2, CentralPanel, FontId, Frame, Margin, Panel, Rect, ViewportCommand};
 use eframe::egui_wgpu::RenderState;
 use polyonga_ai::chat::Chat;
 use polyonga_ai::live::LiveServer;
@@ -159,19 +160,24 @@ impl App {
         let i18n = self.editor.i18n();
         let toolbox = self.toolbox();
         let ed = &mut self.editor;
-        let bar = theme.panel_frame().inner_margin(egui::Margin::symmetric(12, 0));
-        Panel::top("top bar").frame(bar).exact_size(50.0).show_separator_line(false).show(ui, |ui| {
+        self.chat.receive(ed, session);
+        ui.painter().rect_filled(ui.max_rect(), 0.0, theme.base);
+        // Every panel keeps its distance to the left, to the one above and to the window.
+        let gap = GAP as i8;
+        let around = Margin { right: 0, ..Margin::same(gap) };
+        let bar = theme.panel_frame().inner_margin(Margin::symmetric(12, 0));
+        let bar = bar.outer_margin(Margin { bottom: 0, ..Margin::same(gap) });
+        Panel::top("top bar").frame(bar).exact_size(50.0 + GAP).show_separator_line(false).show(ui, |ui| {
             panels::top_bar(ui, ed, session, &mut self.updater);
         });
-        let rail = Frame::new().fill(theme.rail).inner_margin(egui::Margin::symmetric(5, 10));
-        Panel::left("rail").frame(rail).exact_size(74.0).show_separator_line(false).show(ui, |ui| {
+        let rail = theme.panel_frame().inner_margin(Margin::symmetric(5, 6)).outer_margin(around);
+        Panel::left("rail").frame(rail).exact_size(74.0 + GAP).show_separator_line(false).show(ui, |ui| {
             panels::rail(ui, ed);
         });
         // Leaves at least half of a small window to the 3D view.
-        let widest = (ui.available_width() * 0.28).clamp(190.0, 420.0);
-        let side =
-            |panel: Panel| panel.frame(theme.panel_frame()).show_separator_line(false).size_range(190.0..=widest);
-        side(Panel::left("left").default_size(280.0)).show(ui, |ui| {
+        let widest = (ui.available_width() * 0.26).clamp(190.0, 420.0);
+        let side = Panel::left("left").frame(theme.panel_frame().outer_margin(around)).show_separator_line(false);
+        side.default_size(280.0 + GAP).size_range(190.0 + GAP..=widest + GAP).show(ui, |ui| {
             if ed.left_tab != LeftTab::Chat {
                 ui.heading(i18n.t(ed.left_tab.title()));
                 ui.add_space(2.0);
@@ -184,11 +190,11 @@ impl App {
                 LeftTab::Chat => {
                     let repaint = ui.ctx().clone();
                     let start = move |provider| Chat::start(provider, toolbox, move || repaint.request_repaint());
-                    self.chat.show(ui, ed, start);
+                    self.chat.show(ui, ed, session, start);
                 }
             }
         });
-        let view = CentralPanel::no_frame().frame(Frame::new().fill(theme.sky));
+        let view = CentralPanel::no_frame().frame(Frame::new().outer_margin(Margin::same(gap)));
         view.show(ui, |ui| {
             let mut rect = self.viewport.show(ui, ed, session);
             let view = View { rect, camera: ed.camera };

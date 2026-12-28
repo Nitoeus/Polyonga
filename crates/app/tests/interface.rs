@@ -209,7 +209,7 @@ fn fits_into_a_small_window() {
     ui.run();
     shot(&mut ui, "small_selected");
     let view = ui.get_by_label("3D view").rect();
-    for name in ["Çoğalt", "Sil", "Özellikleri gizle"] {
+    for name in ["Seç (Q)", "Çoğalt", "Sil", "Özellikleri gizle"] {
         assert!(view.contains_rect(ui.get_by_role_and_label(Role::Button, name).rect()), "{name}");
     }
 }

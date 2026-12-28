@@ -1,6 +1,7 @@
 //! Everything of the program that reaches outside of its window.
 
 use crate::app::App;
+use crate::dialogs::ai::{AiDialog, AiTab};
 use crate::recovery::Recovery;
 use eframe::egui::{self, OutputCommand};
 use polyonga_ai::live::LiveServer;
@@ -12,6 +13,7 @@ impl App {
         self.is_running = true;
         Recovery::claim();
         self.recovery = Recovery::offer(&mut self.editor);
+        self.editor.connected = AiDialog::new(AiTab::Programs).connected();
         if self.editor.settings.check_updates {
             self.updater.check(ctx);
         }

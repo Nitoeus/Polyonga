@@ -1,11 +1,13 @@
 use crate::actions::Action;
+use crate::dialogs::Dialog;
+use crate::dialogs::ai::{AiDialog, AiTab};
 use crate::editor::Editor;
 use crate::icons::Icon;
 use crate::logo;
 use crate::shortcuts;
 use crate::theme::bold;
 use crate::updater::Updater;
-use crate::widgets::{accent_button, icon_button};
+use crate::widgets::{accent_button, icon_button, icon_chip};
 use eframe::egui::{
     Align, Align2, Button, Color32, KeyboardShortcut, Layout, RichText, Ui, containers::menu::MenuButton,
 };
@@ -46,6 +48,8 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, updater: &mut Updat
                 MenuButton::from_button(button).ui(ui, |ui| exports(ui, ed, session));
             });
             ui.add_space(4.0);
+            programs(ui, ed);
+            ui.add_space(4.0);
             if icon_button(ui, &theme, Icon::Settings, i18n.t("action.settings"), false).clicked() {
                 ed.act(Action::Settings);
             }
@@ -68,6 +72,27 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, updater: &mut Updat
             updater.badge(ui, ed, session);
         });
     });
+}
+
+/// Shows whether an AI program is connected and opens the list of them.
+fn programs(ui: &mut Ui, ed: &mut Editor) {
+    let (i18n, theme) = (ed.i18n(), ed.theme());
+    let is_connected = !ed.connected.is_empty();
+    let label = match &ed.connected[..] {
+        [] => i18n.t("chat.connect_program").to_owned(),
+        [name] => i18n.t("settings.connected_one").replace("{name}", name),
+        names => i18n.t("settings.connected_many").replace("{count}", &names.len().to_string()),
+    };
+    let color = if is_connected { theme.good } else { theme.weak };
+    let is_narrow = ui.ctx().content_rect().width() < 1200.0;
+    let button = if is_narrow {
+        icon_button(ui, &theme, Icon::Plug, &label, false)
+    } else {
+        icon_chip(ui, &theme, Icon::Plug, color, &label)
+    };
+    if button.clicked() {
+        ed.dialog = Some(Dialog::Ai(Box::new(AiDialog::new(AiTab::Programs))));
+    }
 }
 
 fn exports(ui: &mut Ui, ed: &mut Editor, session: &Session) {

@@ -1,7 +1,7 @@
 use crate::icons::Icon;
 use crate::theme::{RADIUS, Theme, bold};
 use eframe::egui::{
-    self, Button, Color32, DragValue, Response, RichText, Role, Sense, TextEdit, TextStyle, Ui, WidgetInfo,
+    self, Button, Color32, DragValue, Response, RichText, Role, Sense, Stroke, TextEdit, TextStyle, Ui, WidgetInfo,
     emath::Numeric, pos2, vec2,
 };
 use glam::Vec3;
@@ -65,6 +65,37 @@ pub fn wide_icon_button(ui: &mut Ui, theme: &Theme, icon: Icon, text: &str) -> R
     icon.paint_centered(ui.painter(), square, 15.0, theme.accent);
     ui.painter().galley(pos2(left + 24.0, rect.center().y - galley.size().y / 2.0), galley, theme.text);
     response
+}
+
+/// Quiet button with an icon in its own color.
+pub fn icon_chip(ui: &mut Ui, theme: &Theme, icon: Icon, color: Color32, text: &str) -> Response {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), TextStyle::Button.resolve(ui.style()), theme.text);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 38.0, BUTTON), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, text));
+    let fill = if response.hovered() { theme.hover } else { theme.card };
+    ui.painter().rect(rect, RADIUS, fill, Stroke::new(1.0, theme.card_edge), egui::StrokeKind::Inside);
+    let square = egui::Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(16.0, 16.0));
+    icon.paint_centered(ui.painter(), square, 15.0, color);
+    ui.painter().galley(pos2(rect.left() + 29.0, rect.center().y - galley.size().y / 2.0), galley, theme.text);
+    response
+}
+
+/// Line of text behind a small icon.
+pub fn icon_row(ui: &mut Ui, icon: Icon, color: Color32, text: RichText) {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+            icon.paint_centered(ui.painter(), rect, 14.0, color);
+            ui.add(egui::Label::new(text).wrap());
+        });
+    });
+}
+
+/// Thin line between two rows of a card.
+pub fn divider(ui: &mut Ui, theme: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, theme.hover.gamma_multiply(0.6));
 }
 
 /// Check box that shows its state in the accent color.
@@ -145,16 +176,16 @@ pub fn labeled_icon_button(ui: &mut Ui, theme: &Theme, icon: Icon, text: &str, t
 
 /// Group of settings that belong together.
 pub fn card<R>(ui: &mut Ui, theme: &Theme, add: impl FnOnce(&mut Ui) -> R) -> R {
-    surface(ui, theme.card, theme.field, add)
+    surface(ui, theme.card, theme.card_edge, theme.field, add)
 }
 
 /// Block on a card.
 pub fn inset<R>(ui: &mut Ui, theme: &Theme, add: impl FnOnce(&mut Ui) -> R) -> R {
-    surface(ui, theme.field, theme.card, add)
+    surface(ui, theme.field, theme.sunken_edge, theme.card, add)
 }
 
-fn surface<R>(ui: &mut Ui, fill: Color32, control: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let frame = egui::Frame::new().fill(fill).corner_radius(RADIUS + 2).inner_margin(10);
+fn surface<R>(ui: &mut Ui, fill: Color32, edge: Color32, control: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let frame = egui::Frame::new().fill(fill).stroke(Stroke::new(1.0, edge)).corner_radius(RADIUS + 2).inner_margin(10);
     let response = frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
         let visuals = ui.visuals_mut();

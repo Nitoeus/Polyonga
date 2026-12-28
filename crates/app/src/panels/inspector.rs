@@ -14,7 +14,7 @@ use polyonga_core::{Object, ObjectId, Session};
 
 /// Width of the panel in a view of this size.
 pub fn width(view: Rect) -> f32 {
-    (view.width() * 0.42).clamp(200.0, 300.0)
+    (view.width() * 0.38).clamp(200.0, 300.0)
 }
 
 /// Settings of the selection. Floats over the view, because a view that changes its size
@@ -36,8 +36,8 @@ pub fn show(ctx: &Context, ed: &mut Editor, session: &mut Session, view: Rect) -
             return;
         }
         theme.float_frame().inner_margin(10).show(ui, |ui| {
-            ui.set_width(width(view) - 20.0);
-            let height = (view.height() - GAP * 2.0 - 20.0).max(80.0);
+            ui.set_width(width(view) - 22.0);
+            let height = (view.height() - GAP * 2.0 - 22.0).max(80.0);
             // Without the smallest height, the panel could never grow beyond its last size.
             ScrollArea::vertical().auto_shrink([false, true]).max_height(height).min_scrolled_height(height).show(
                 ui,

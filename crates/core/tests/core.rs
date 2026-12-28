@@ -62,6 +62,21 @@ fn undo_and_redo_restore_the_document() {
 }
 
 #[test]
+fn several_edits_are_undone_at_once() {
+    let mut session = Session::default();
+    add(&mut session, "box", Vec3::ZERO);
+    let (before, revision) = (session.doc().clone(), session.revision());
+    add(&mut session, "box", Vec3::X);
+    add(&mut session, "box", Vec3::Y);
+    assert!(session.undo_to(revision));
+    assert_eq!(session.doc(), &before);
+    assert!(session.redo() && session.redo());
+    assert_eq!(session.doc().objects().len(), 3);
+    assert!(!session.undo_to(999), "unknown states change nothing");
+    assert_eq!(session.doc().objects().len(), 3);
+}
+
+#[test]
 fn a_gesture_is_one_undo_step() {
     let mut session = Session::default();
     let a = add(&mut session, "box", Vec3::ZERO);

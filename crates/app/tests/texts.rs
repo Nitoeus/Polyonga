@@ -35,6 +35,18 @@ fn both_languages_are_complete() {
 }
 
 #[test]
+fn every_step_of_the_ai_has_two_texts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(root.join("assets/i18n/en.json")).unwrap();
+    let texts: std::collections::HashMap<String, String> = serde_json::from_str(&text).unwrap();
+    let tools: Vec<_> = texts.keys().filter_map(|k| k.strip_prefix("ai.")).collect();
+    assert!(!tools.is_empty());
+    for tool in tools {
+        assert!(I18n::has(&format!("ai_done.{tool}")), "{tool}");
+    }
+}
+
+#[test]
 fn every_used_text_exists() {
     let mut source = String::new();
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut source);

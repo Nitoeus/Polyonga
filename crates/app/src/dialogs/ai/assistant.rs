@@ -22,8 +22,8 @@ pub struct Assistant {
     access: Access,
 }
 
-/// List with all services. Returns true when the user chose another one.
-pub fn picker(ui: &mut Ui, ed: &mut Editor, width: f32) -> bool {
+/// List with all services.
+fn picker(ui: &mut Ui, ed: &mut Editor, width: f32) {
     let i18n = ed.i18n();
     let current = ed.settings.ai.current();
     let mut chosen = None;
@@ -36,9 +36,8 @@ pub fn picker(ui: &mut Ui, ed: &mut Editor, width: f32) -> bool {
         }
     });
     crate::widgets::name(ui, &list.response, i18n.t("settings.provider"));
-    let Some(id) = chosen.filter(|id| *id != current.id) else { return false };
+    let Some(id) = chosen.filter(|id| *id != current.id) else { return };
     ed.settings.ai.provider = id;
-    true
 }
 
 impl Assistant {

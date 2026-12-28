@@ -79,11 +79,11 @@ Kaydedilmemiş iş her 45 saniyede bir kurtarma dosyasına kopyalanır. Program 
 
 ## Yapay zeka ile modelleme
 
-Hepsi ayarlardaki **Yapay zeka ayarları** düğmesinde veya sohbetteki ayar düğmesindedir.
+Hepsi ayarlardaki **Yapay zeka ayarları** düğmesinde veya sohbetteki ayar düğmesindedir. Sohbet projeyi değiştirdiyse **Geri al** yaptıklarının hepsini geri alır, **Göster** ise onları seçer.
 
 ### Başka programlar, MCP ile
 
-API anahtarı gerekmez; program, oradaki mevcut hesabınızı kullanır. **Programlar (MCP)** sekmesinde Claude Code, Claude Desktop, ChatGPT ve Codex, Google Antigravity, Gemini CLI, Cursor veya VS Code'un yanındaki **Bağla**'ya basın. Sonra o programı yeniden başlatın. Polyonga onun ayarlarına tek bir kayıt ekler ve eski dosyayı önce `*.polyonga-backup` olarak kopyalar.
+API anahtarı gerekmez; program, oradaki mevcut hesabınızı kullanır. Pencerenin en üstündeki **Program bağla** düğmesine basıp Claude Code, Claude Desktop, ChatGPT ve Codex, Google Antigravity, Gemini CLI, Cursor veya VS Code'un yanındaki **Bağla**'ya basın. Sonra o programı yeniden başlatın. Polyonga onun ayarlarına tek bir kayıt ekler ve eski dosyayı önce `*.polyonga-backup` olarak kopyalar.
 
 Yerel MCP sunucusu destekleyen diğer programlar için **MCP kaydını kopyala**'ya basıp ayarlarına yapıştırın. chatgpt.com gibi siteler yerel sunucuya ulaşamaz.
 

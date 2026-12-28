@@ -109,6 +109,18 @@ impl Session {
         true
     }
 
+    /// Whether the project can go back to the state with this [`revision`](Self::revision).
+    pub fn can_undo_to(&self, revision: u64) -> bool {
+        self.undo.iter().any(|s| s.revision == revision)
+    }
+
+    /// Undoes everything since a revision, one step after the other, so that it can be redone.
+    pub fn undo_to(&mut self, revision: u64) -> bool {
+        let can_undo = self.can_undo_to(revision);
+        while can_undo && self.revision != revision && self.undo() {}
+        can_undo
+    }
+
     pub fn redo(&mut self) -> bool {
         let Some(snapshot) = self.redo.pop() else { return false };
         let current = self.replace(snapshot);

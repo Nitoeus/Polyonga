@@ -1,5 +1,25 @@
 # Changelog · Sürüm geçmişi
 
+## Polyonga 1.2.0
+
+### English
+
+- **New look:** floating panels with soft edges and clearer depth, in the dark and light theme
+- **Answers:** the chat lists what the AI did in one card; undo a whole answer at once, or show what changed
+- **At a glance:** the chat shows which AI is ready, and what is selected
+- **Connecting an AI:** a simpler window to use your own program, or to chat in Polyonga
+- **Connected programs:** the bar at the top shows whether an AI program is connected
+
+### Türkçe
+
+- **Yeni görünüm:** yumuşak kenarlı, aralıklı paneller ve daha belirgin derinlik, koyu ve açık temada
+- **Cevaplar:** sohbet, yapay zekanın yaptıklarını tek kartta listeler; cevabın tamamını tek seferde geri alın veya değişenleri gösterin
+- **Bir bakışta:** sohbet hangi yapay zekanın hazır olduğunu ve neyin seçili olduğunu gösterir
+- **Yapay zeka bağlama:** kendi programınızı kullanmak veya Polyonga içinde sohbet etmek için daha sade bir pencere
+- **Bağlı programlar:** üst çubuk bir yapay zeka programının bağlı olup olmadığını gösterir
+
+`Setup`: installer / kurulum · `Portable`: no installation / kurulumsuz · `SHA256SUMS.txt`: checksums / doğrulama değerleri
+
 ## Polyonga 1.1.0
 
 ### English

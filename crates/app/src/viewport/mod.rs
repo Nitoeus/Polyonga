@@ -10,7 +10,7 @@ mod selecting;
 pub use input::ViewInput;
 
 use crate::editor::Editor;
-use crate::theme::{self, Theme};
+use crate::theme::{self, PANEL_RADIUS, Theme};
 use eframe::egui::{self, Pos2, Rect, Sense, TextureId, Ui, pos2, vec2};
 use eframe::egui_wgpu::RenderState;
 use egui_wgpu::wgpu;
@@ -107,10 +107,13 @@ impl Viewport {
         let overlay = overlay::build(ed, session, &view, &self.input, &mut self.edges);
         let texture = self.draw(ui, ed, session, rect, &theme, overlay.lines, overlay.lines_on_top);
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        ui.painter().image(texture, rect, uv, egui::Color32::WHITE);
+        let image = egui::epaint::RectShape::filled(rect, PANEL_RADIUS, egui::Color32::WHITE);
+        ui.painter().add(image.with_texture(texture, uv));
         let painter = ui.painter_at(rect);
         painter.extend(overlay.shapes);
         self.input.paint(&painter, &view, ed, session, &theme);
+        let edge = egui::Stroke::new(1.0, theme.panel_edge);
+        painter.rect_stroke(rect, PANEL_RADIUS, edge, egui::StrokeKind::Inside);
         rect
     }
 

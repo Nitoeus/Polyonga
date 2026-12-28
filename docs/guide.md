@@ -79,11 +79,11 @@ Every 45 seconds, unsaved work is copied to a recovery file. After a crash, Poly
 
 ## Modeling with AI
 
-Everything is in the settings under **AI settings**, or behind the settings button in the chat.
+Everything is in the settings under **AI settings**, or behind the settings button in the chat. When the chat has changed the project, **Undo answer** takes back everything it did, and **Show** selects it.
 
 ### Other programs, through MCP
 
-This needs no API key; the program uses the account you already have there. Open **Programs (MCP)** and press **Connect** next to Claude Code, Claude Desktop, ChatGPT and Codex, Google Antigravity, Gemini CLI, Cursor or VS Code. Then restart that program. Polyonga adds one entry to its settings and first copies the old file to `*.polyonga-backup`.
+This needs no API key; the program uses the account you already have there. Press **Connect a program** at the top of the window, then **Connect** next to Claude Code, Claude Desktop, ChatGPT and Codex, Google Antigravity, Gemini CLI, Cursor or VS Code. Then restart that program. Polyonga adds one entry to its settings and first copies the old file to `*.polyonga-backup`.
 
 For any other program that supports local MCP servers, press **Copy MCP entry** and paste it into its settings. Websites such as chatgpt.com cannot reach a local server.
 

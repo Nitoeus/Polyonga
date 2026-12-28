@@ -2775,7 +2775,7 @@ dependencies = [
 
 [[package]]
 name = "polyonga"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anthropic",
  "eframe",
@@ -2797,7 +2797,7 @@ dependencies = [
 
 [[package]]
 name = "polyonga-ai"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anthropic",
  "base64",
@@ -2815,7 +2815,7 @@ dependencies = [
 
 [[package]]
 name = "polyonga-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "glam",
  "polyonga-geometry",
@@ -2825,7 +2825,7 @@ dependencies = [
 
 [[package]]
 name = "polyonga-export"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "glam",
  "png",
@@ -2836,7 +2836,7 @@ dependencies = [
 
 [[package]]
 name = "polyonga-geometry"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "glam",
  "serde",
@@ -2844,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "polyonga-render"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytemuck",
  "egui-wgpu",
