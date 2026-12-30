@@ -1,4 +1,7 @@
+use crate::bevel::bevel;
 use crate::mesh::Mesh;
+use crate::normals::DEFAULT_SMOOTH;
+use crate::shared::SharedMesh;
 use crate::{extras, primitives, profile};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -18,6 +21,7 @@ macro_rules! params {
 
 params! {
     BoxShape { size: Vec3 = Vec3::ONE }
+    RoundedBox { size: Vec3 = Vec3::ONE, radius: f32 = 0.15, rounds: u32 = 3 }
     Cylinder { radius: f32 = 0.5, top_radius: f32 = 0.5, height: f32 = 1.0, sides: u32 = 12 }
     Tube { radius: f32 = 0.5, thickness: f32 = 0.15, height: f32 = 0.5, sides: u32 = 16 }
     /// `coverage` 1 is a full sphere, 0.5 a dome.
@@ -57,6 +61,7 @@ fn default_path() -> Vec<Vec3> {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Shape {
     Box(BoxShape),
+    RoundedBox(RoundedBox),
     Cylinder(Cylinder),
     Tube(Tube),
     Sphere(Sphere),
@@ -72,7 +77,7 @@ pub enum Shape {
     Extrude(Extrude),
     Lathe(Lathe),
     Pipe(Pipe),
-    Mesh(Mesh),
+    Mesh(SharedMesh),
 }
 
 impl Shape {
@@ -80,6 +85,7 @@ impl Shape {
     pub fn all() -> Vec<Shape> {
         vec![
             Shape::Box(Default::default()),
+            Shape::RoundedBox(Default::default()),
             Shape::Cylinder(Default::default()),
             Shape::Cylinder(Cylinder { top_radius: 0.0, ..Default::default() }),
             Shape::Sphere(Default::default()),
@@ -103,6 +109,7 @@ impl Shape {
     pub fn kind(&self) -> &'static str {
         match self {
             Shape::Box(_) => "box",
+            Shape::RoundedBox(_) => "rounded_box",
             Shape::Cylinder(c) if c.top_radius <= 0.0 => "cone",
             Shape::Cylinder(_) => "cylinder",
             Shape::Tube(_) => "tube",
@@ -123,13 +130,18 @@ impl Shape {
         }
     }
 
+    /// Smooth angle of a new shape; 0 is flat.
+    pub fn default_smooth(&self) -> f32 {
+        if matches!(self, Shape::RoundedBox(_)) { DEFAULT_SMOOTH } else { 0.0 }
+    }
+
     /// Color slots the shape exposes, as translation keys.
     pub fn slots(&self) -> &'static [&'static str] {
         match self {
             Shape::Box(_) | Shape::Extrude(_) | Shape::Gear(_) | Shape::Wedge(_) | Shape::Arch(_) => {
                 &["sides", "top", "bottom"]
             }
-            Shape::Cylinder(_) | Shape::Tube(_) => &["sides", "top", "bottom"],
+            Shape::RoundedBox(_) | Shape::Cylinder(_) | Shape::Tube(_) => &["sides", "top", "bottom"],
             Shape::Roof(_) => &["roof", "gable", "bottom"],
             Shape::Stairs(_) => &["sides", "top", "bottom"],
             _ => &["surface"],
@@ -140,6 +152,11 @@ impl Shape {
     pub fn build(&self) -> Mesh {
         match self {
             Shape::Box(s) => primitives::cuboid(size(s.size)),
+            Shape::RoundedBox(s) => {
+                let size = size(s.size);
+                // Leaves a narrow flat side, which keeps every face usable.
+                bevel(&primitives::cuboid(size), s.radius.clamp(0.0, size.min_element() * 0.499), s.rounds)
+            }
             Shape::Cylinder(s) => {
                 primitives::cylinder(len(s.radius), s.top_radius.max(0.0), len(s.height), sides(s.sides))
             }
@@ -173,7 +190,7 @@ impl Shape {
             Shape::Extrude(s) => profile::extrude(&s.points, len(s.depth), s.taper.max(0.0)),
             Shape::Lathe(s) => profile::lathe(&s.points, sides(s.segments)),
             Shape::Pipe(s) => profile::pipe(&s.points, len(s.radius), s.end_radius.max(0.0), sides(s.sides)),
-            Shape::Mesh(mesh) => mesh.clone(),
+            Shape::Mesh(mesh) => Mesh::clone(mesh),
         }
     }
 }

@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 pub const INSTRUCTIONS: &str = "Polyonga is a low poly 3D modeling program. When its window is open, your changes \
 appear there live and the user can edit them. Without a window you work on a project in memory; save it with \
 save_project. Start with get_catalog. Build models from several simple named shapes, keep the parts of one thing in \
-one group, use the palette colors, and check the result with render_preview from more than one side.";
+one group, use the palette colors, and check the result with render_preview, which shows several sides.";
 
 struct Server {
     /// Used while no editor window is open.
@@ -44,13 +44,19 @@ impl ServerHandler for Server {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         let tools = definitions().into_iter().map(|def| {
-            let schema = match def.input {
+            let (description, input) = def.announced();
+            let schema = match input {
                 Value::Object(map) => map,
                 _ => Default::default(),
             };
-            let destructive = def.name == "delete_objects" || def.uses_files;
-            let hints = ToolAnnotations::new().read_only(def.read_only).destructive(destructive).open_world(false);
-            Tool::new(def.name, def.description, Arc::new(schema)).with_annotations(hints)
+            // Without a hint, clients expect that a tool can destroy something.
+            let hints = ToolAnnotations::new();
+            let tool = Tool::new(def.name, description, Arc::new(schema));
+            match def.name == "delete_objects" || def.uses_files {
+                true => tool,
+                false if def.read_only => tool.with_annotations(hints.read_only(true)),
+                false => tool.with_annotations(hints.destructive(false)),
+            }
         });
         Ok(ListToolsResult::with_all_items(tools.collect()))
     }

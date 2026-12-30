@@ -1,6 +1,8 @@
-use crate::bevel::bevel;
+use crate::bevel::{MAX_ROUNDS, bevel, classic_bevel};
+use crate::decimate::decimate;
 use crate::extras::hash;
 use crate::mesh::Mesh;
+use crate::smooth::smooth_subdivide;
 use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +36,9 @@ pub enum Modifier {
         width: f32,
         #[serde(default = "one")]
         rounds: u32,
+        /// Keeps the edges that version 1 made.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        classic: bool,
     },
     /// Moves the shape by `offset` and adds a copy mirrored across the origin.
     Mirror {
@@ -74,6 +79,19 @@ pub enum Modifier {
     /// Splits every face into quads.
     Subdivide {
         levels: u32,
+        /// Rounds the shape at the same time.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        smooth: bool,
+        /// Edges that bend by more than this many degrees stay sharp; 0 rounds all of them.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        crease: f32,
+    },
+    /// Removes the triangles that matter least.
+    Decimate {
+        /// Part of the triangles that is left, from 0 to 1.
+        ratio: f32,
+        #[serde(default = "yes")]
+        keep_colors: bool,
     },
 }
 
@@ -81,10 +99,18 @@ fn one() -> u32 {
     1
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
 impl Modifier {
     pub fn all() -> Vec<Modifier> {
         vec![
-            Modifier::Bevel { width: 0.05, rounds: 1 },
+            Modifier::Bevel { width: 0.05, rounds: 1, classic: false },
             Modifier::Mirror { axis: Axis::X, offset: 0.5 },
             Modifier::Array { count: 3, offset: Vec3::new(1.2, 0.0, 0.0) },
             Modifier::RadialArray { count: 6, axis: Axis::Y, radius: 1.0 },
@@ -92,7 +118,8 @@ impl Modifier {
             Modifier::Twist { angle: 45.0 },
             Modifier::Bend { angle: 45.0 },
             Modifier::Jitter { amount: 0.05, seed: 1 },
-            Modifier::Subdivide { levels: 1 },
+            Modifier::Subdivide { levels: 1, smooth: false, crease: 0.0 },
+            Modifier::Decimate { ratio: 0.5, keep_colors: true },
         ]
     }
 
@@ -107,6 +134,16 @@ impl Modifier {
             Modifier::Bend { .. } => "bend",
             Modifier::Jitter { .. } => "jitter",
             Modifier::Subdivide { .. } => "subdivide",
+            Modifier::Decimate { .. } => "decimate",
+        }
+    }
+
+    /// How far the first copy of the mesh moves. Bending and the like does not count.
+    pub fn shift(&self) -> Vec3 {
+        match *self {
+            Modifier::Mirror { axis, offset } => axis.vec() * offset,
+            Modifier::RadialArray { axis, radius, .. } => outwards(axis) * radius,
+            _ => Vec3::ZERO,
         }
     }
 
@@ -119,7 +156,7 @@ impl Modifier {
                 faces.saturating_mul(count.clamp(1, 256) as usize)
             }
             Modifier::Mirror { .. } => faces.saturating_mul(2),
-            Modifier::Subdivide { levels } if levels > 0 => {
+            Modifier::Subdivide { levels, .. } if levels > 0 => {
                 let corners: usize = mesh.faces.iter().map(|f| f.verts.len()).sum();
                 corners.saturating_mul(4usize.pow(levels.min(4) - 1))
             }
@@ -129,20 +166,20 @@ impl Modifier {
 
     pub fn apply(&self, mesh: Mesh) -> Mesh {
         match *self {
-            Modifier::Bevel { width, rounds } => bevel(&mesh, width, rounds.clamp(1, 3)),
+            Modifier::Bevel { width, rounds, classic: true } => classic_bevel(&mesh, width, rounds.clamp(1, 3)),
+            Modifier::Bevel { width, rounds, .. } => bevel(&mesh, width, rounds.clamp(1, MAX_ROUNDS)),
             Modifier::Mirror { axis, offset } => mirror(mesh, axis, offset),
             Modifier::Array { count, offset } => {
                 copies(&mesh, (0..count.clamp(1, 256)).map(|i| Mat4::from_translation(offset * i as f32)))
             }
             Modifier::RadialArray { count, axis, radius } => {
                 let count = count.clamp(1, 256);
-                let out = if axis == Axis::Z { Vec3::X } else { Vec3::Z };
                 let step = std::f32::consts::TAU / count as f32;
                 copies(
                     &mesh,
                     (0..count).map(|i| {
                         let turn = Quat::from_axis_angle(axis.vec(), i as f32 * step);
-                        Mat4::from_quat(turn) * Mat4::from_translation(out * radius)
+                        Mat4::from_quat(turn) * Mat4::from_translation(outwards(axis) * radius)
                     }),
                 )
             }
@@ -153,12 +190,19 @@ impl Modifier {
             Modifier::Twist { angle } => deform(mesh, |p, t| Quat::from_rotation_y((angle * t).to_radians()) * p),
             Modifier::Bend { angle } => bend(mesh, angle),
             Modifier::Jitter { amount, seed } => jitter(mesh, amount, seed),
-            Modifier::Subdivide { levels } => (0..levels.min(4)).fold(mesh, |m, _| {
+            Modifier::Decimate { ratio, keep_colors } => decimate(&mesh, ratio, keep_colors),
+            Modifier::Subdivide { levels, smooth: true, crease } => smooth_subdivide(&mesh, levels.min(4), crease),
+            Modifier::Subdivide { levels, .. } => (0..levels.min(4)).fold(mesh, |m, _| {
                 let all: Vec<usize> = (0..m.faces.len()).collect();
                 crate::edit::subdivide(&m, &all)
             }),
         }
     }
+}
+
+/// Direction in which circular copies move away from their axis.
+fn outwards(axis: Axis) -> Vec3 {
+    if axis == Axis::Z { Vec3::X } else { Vec3::Z }
 }
 
 fn copies(mesh: &Mesh, matrices: impl Iterator<Item = Mat4>) -> Mesh {

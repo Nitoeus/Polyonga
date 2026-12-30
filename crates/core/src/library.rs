@@ -1,5 +1,6 @@
 use crate::document::Document;
 use crate::eval::Evaluator;
+use crate::migrate::{VERSION, upgrade};
 use crate::object::ObjectId;
 use crate::paths::{data_dir, write_atomic};
 use crate::spec::ObjectSpec;
@@ -7,6 +8,10 @@ use crate::text::{Lang, LocalText};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Counts how often a kit was stored, so that every open library notices.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
 
 /// A reusable model made of one or more objects.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -20,11 +25,18 @@ pub struct Part {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Kit {
     pub id: String,
+    /// Kits without a version come from before version 2.
+    #[serde(default = "first")]
+    pub version: u32,
     pub name: LocalText,
     pub parts: Vec<Part>,
     /// Set for kits loaded from the user's folder.
     #[serde(skip)]
     pub path: Option<PathBuf>,
+}
+
+fn first() -> u32 {
+    1
 }
 
 const BUILTIN: [&str; 7] = [
@@ -42,6 +54,8 @@ pub struct Library {
     /// Problems found while loading user kits.
     pub warnings: Vec<String>,
     dir: PathBuf,
+    /// Value of `CHANGES` that this library knows.
+    seen: u64,
 }
 
 impl Library {
@@ -50,8 +64,8 @@ impl Library {
     }
 
     pub fn load_from(dir: PathBuf) -> Self {
-        let mut kits: Vec<Kit> =
-            BUILTIN.iter().map(|text| serde_json::from_str(text).expect("built-in kits are valid")).collect();
+        let seen = CHANGES.load(Ordering::Acquire);
+        let mut kits: Vec<Kit> = BUILTIN.iter().map(|text| parse_kit(text).expect("built-in kits are valid")).collect();
         let mut warnings = Vec::new();
         let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
             Ok(entries) => entries.filter_map(|e| Some(e.ok()?.path())).collect(),
@@ -72,7 +86,20 @@ impl Library {
                 Err(e) => warnings.push(e),
             }
         }
-        Self { kits, warnings, dir }
+        Self { kits, warnings, dir, seen }
+    }
+
+    /// Reads the kits again when an AI has stored one in the meantime. Returns whether it did.
+    pub fn refresh(&mut self) -> bool {
+        let is_old = self.is_old();
+        if is_old {
+            *self = Self::load_from(std::mem::take(&mut self.dir));
+        }
+        is_old
+    }
+
+    fn is_old(&self) -> bool {
+        self.seen != CHANGES.load(Ordering::Acquire)
     }
 
     pub fn dir(&self) -> &Path {
@@ -127,7 +154,7 @@ impl Library {
         let part = Part { id: part_id, name: LocalText::same(name), objects };
         let mut updated = match self.kits.iter().find(|k| k.id == kit_id) {
             Some(kit) => kit.clone(),
-            None => Kit { id: kit_id, name: LocalText::same(kit), parts: Vec::new(), path: None },
+            None => Kit { id: kit_id, version: VERSION, name: LocalText::same(kit), parts: Vec::new(), path: None },
         };
         updated.parts.retain(|p| p.id != part.id);
         updated.parts.push(part);
@@ -137,11 +164,16 @@ impl Library {
         Ok(())
     }
 
-    fn store(&self, kit: &mut Kit) -> Result<(), String> {
+    fn store(&mut self, kit: &mut Kit) -> Result<(), String> {
+        let is_old = self.is_old();
         let path = self.dir.join(format!("{}.json", slug(&kit.id)));
         let text = serde_json::to_string_pretty(&kit).map_err(|e| format!("could not encode the kit: {e}"))?;
         write_atomic(&path, text.as_bytes())?;
         kit.path = Some(path);
+        let now = CHANGES.fetch_add(1, Ordering::AcqRel) + 1;
+        if !is_old {
+            self.seen = now;
+        }
         Ok(())
     }
 }
@@ -160,9 +192,21 @@ impl Document {
     }
 }
 
+fn parse_kit(text: &str) -> Result<Kit, String> {
+    let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or(1);
+    if version > u64::from(VERSION) {
+        return Err("it was made with a newer version of Polyonga".into());
+    }
+    upgrade(&mut value, version as u32);
+    let mut kit: Kit = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    kit.version = VERSION;
+    Ok(kit)
+}
+
 fn load_kit(path: &Path) -> Result<Kit, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
-    let mut kit: Kit = serde_json::from_str(&text).map_err(|e| format!("{} is not a part kit: {e}", path.display()))?;
+    let mut kit = parse_kit(&text).map_err(|e| format!("{} is not a part kit: {e}", path.display()))?;
     if slug(&kit.id).is_empty() {
         return Err(format!("{}: the kit has no id", path.display()));
     }

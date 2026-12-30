@@ -1,48 +1,18 @@
 use crate::document::Document;
-use crate::object::{Object, ObjectId, ObjectModifier};
-use glam::{Mat4, Vec3};
+pub use crate::evaluated::Evaluated;
+use crate::object::{BooleanRef, Object, ObjectId, ObjectModifier};
+use crate::painted::Carried;
+use crate::rig::{Bound, Rig};
+use crate::texture::Cover;
+use glam::{Mat4, UVec2, Vec3};
 use polyonga_geometry::csg::boolean;
-use polyonga_geometry::{Bounds, DIRECT_SWATCH, Face, Mesh};
+use polyonga_geometry::remesh::blend;
+use polyonga_geometry::{Bounds, Face, Mesh, Modifier, Normals, Uvs};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Meshes above this size are cut off to keep the editor responsive.
-const MAX_FACES: usize = 200_000;
-
-/// Finished mesh of one object in its local space.
-#[derive(Debug, Default)]
-pub struct Evaluated {
-    pub mesh: Mesh,
-    /// Palette index of each face.
-    pub swatches: Vec<u16>,
-    /// Problem to show to the user; the mesh is then the best available result.
-    pub error: Option<String>,
-}
-
-impl Evaluated {
-    /// Mesh whose faces carry their colors directly, independent of the object.
-    pub fn baked(&self) -> Mesh {
-        let mut mesh = self.mesh.clone();
-        for (face, swatch) in mesh.faces.iter_mut().zip(&self.swatches) {
-            face.slot = DIRECT_SWATCH | swatch;
-        }
-        mesh
-    }
-
-    /// Mesh whose face slots index the returned list of palette colors.
-    pub fn compact(&self) -> (Mesh, Vec<u16>) {
-        let mut mesh = self.mesh.clone();
-        let mut used: Vec<u16> = Vec::new();
-        for (face, &swatch) in mesh.faces.iter_mut().zip(&self.swatches) {
-            let slot = used.iter().position(|&s| s == swatch).unwrap_or_else(|| {
-                used.push(swatch);
-                used.len() - 1
-            });
-            face.slot = slot as u16;
-        }
-        (mesh, used)
-    }
-}
+pub(crate) const MAX_FACES: usize = 200_000;
 
 /// An evaluated object placed in the world.
 #[derive(Clone)]
@@ -50,29 +20,63 @@ pub struct Instance {
     pub id: ObjectId,
     pub world: Mat4,
     pub mesh: Arc<Evaluated>,
+    /// Picture on the surface.
+    pub cover: Option<Cover>,
     /// Set for boolean operands: they shape their target but are not part of the model.
     pub is_operand: bool,
 }
 
 impl Instance {
     pub fn bounds(&self) -> Bounds {
-        Bounds::from_points(self.mesh.mesh.positions.iter().map(|&p| self.world.transform_point3(p)))
+        self.mesh.bounds_in(self.world)
     }
 }
 
 struct CacheEntry {
     object: Arc<Object>,
     operands: Vec<(Arc<Evaluated>, Mat4)>,
+    layout: Option<Layout>,
     result: Arc<Evaluated>,
+}
+
+/// What laying an object flat depends on besides the object.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Layout {
+    unit: Vec3,
+    page: [u32; 2],
+}
+
+impl Layout {
+    fn of(doc: &Document, object: &Object) -> Option<Self> {
+        object.unwrap?;
+        let unit = doc.unit_lengths(object.id);
+        // Only the proportions matter, so that growing as a whole changes nothing.
+        let unit = (unit / unit.max_element() * 1e4).round().max(Vec3::ONE) / 1e4;
+        Some(Self { unit, page: doc.page(object) })
+    }
+}
+
+/// How a model with a skeleton is shown.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stance {
+    /// Without any pose.
+    Rest,
+    /// In the pose that belongs to the project.
+    Own,
+    /// In that of a skeleton with the same bones, such as a moment of a clip.
+    As(Arc<Rig>),
 }
 
 /// Turns objects into meshes and remembers the results until an input changes.
 #[derive(Default)]
 pub struct Evaluator {
     cache: HashMap<ObjectId, CacheEntry>,
+    pub(crate) carried: HashMap<ObjectId, Carried>,
+    pub(crate) bound: HashMap<ObjectId, Bound>,
 }
 
 impl Evaluator {
+    /// Mesh of an object at rest, without the pose of its skeleton.
     pub fn object(&mut self, doc: &Document, id: ObjectId) -> Arc<Evaluated> {
         let Some(object) = doc.get(id) else { return Arc::default() };
         // Operands are always children, so this recursion follows the tree and ends.
@@ -80,38 +84,63 @@ impl Evaluator {
             .boolean_operands()
             .map(|c| (self.object(doc, c), doc.get(c).map_or(Mat4::IDENTITY, |o| o.transform.matrix())))
             .collect();
+        let layout = Layout::of(doc, object);
         if let Some(entry) = self.cache.get(&id) {
             let same_object = Arc::ptr_eq(&entry.object, object) || entry.object.same_geometry(object);
             let same_operands = entry.operands.len() == operands.len()
                 && entry.operands.iter().zip(&operands).all(|(a, b)| Arc::ptr_eq(&a.0, &b.0) && a.1 == b.1);
-            if same_object && same_operands {
+            if same_object && same_operands && entry.layout == layout {
                 return entry.result.clone();
             }
         }
-        let result = Arc::new(evaluate(object, &operands));
-        self.cache.insert(id, CacheEntry { object: object.clone(), operands, result: result.clone() });
+        let result = Arc::new(evaluate(object, &operands, layout));
+        self.cache.insert(id, CacheEntry { object: object.clone(), operands, layout, result: result.clone() });
         result
     }
 
-    /// Every visible shape of the document. Also forgets objects that no longer exist.
+    /// Remembers a mesh that was already computed for a plain mesh object that is not laid flat.
+    pub fn adopt(&mut self, doc: &Document, id: ObjectId, result: Arc<Evaluated>) {
+        if let Some(object) = doc.get(id).filter(|o| o.modifiers.is_empty() && o.unwrap.is_none()) {
+            self.cache.insert(id, CacheEntry { object: object.clone(), operands: Vec::new(), layout: None, result });
+        }
+    }
+
+    /// Every visible shape of the document in its pose.
     pub fn scene(&mut self, doc: &Document) -> Vec<Instance> {
+        self.scene_with(doc, |_| Stance::Own)
+    }
+
+    /// The same without any pose.
+    pub fn rest_scene(&mut self, doc: &Document) -> Vec<Instance> {
+        self.scene_with(doc, |_| Stance::Rest)
+    }
+
+    /// `stance` tells how models are shown, by the object that holds the skeleton. Also
+    /// forgets objects that no longer exist.
+    pub fn scene_with(&mut self, doc: &Document, stance: impl Fn(ObjectId) -> Stance) -> Vec<Instance> {
         self.cache.retain(|&id, _| doc.get(id).is_some());
+        self.carried.retain(|&id, _| doc.get(id).is_some());
+        self.bound.retain(|&id, _| doc.get(id).is_some());
         let operands = doc.operands();
         doc.objects()
             .iter()
             .filter(|o| !o.is_group() && doc.is_shown(o.id))
-            .map(|o| Instance {
-                id: o.id,
-                world: doc.world_matrix(o.id),
-                mesh: self.object(doc, o.id),
-                is_operand: operands.contains_key(&o.id),
+            .map(|o| {
+                let is_operand = operands.contains_key(&o.id);
+                let root = doc.rig_of(o.id).filter(|_| !is_operand).map(|(root, _)| root);
+                let mesh = match root.map(|root| (root, stance(root))) {
+                    None | Some((_, Stance::Rest)) => self.object(doc, o.id),
+                    Some((_, Stance::Own)) => self.posed(doc, o.id),
+                    Some((root, Stance::As(rig))) => self.posed_as(doc, o.id, root, &rig),
+                };
+                Instance { id: o.id, world: doc.world_matrix(o.id), mesh, cover: self.cover(doc, o), is_operand }
             })
             .collect()
     }
 
     /// World bounds of objects including their children; empty when there is nothing to show.
     pub fn bounds(&mut self, doc: &Document, ids: &[ObjectId]) -> Bounds {
-        let wanted: Vec<_> = ids.iter().flat_map(|&id| doc.subtree(id)).collect();
+        let wanted = doc.subtrees(ids);
         let instances = self.scene(doc);
         instances
             .iter()
@@ -120,10 +149,11 @@ impl Evaluator {
     }
 }
 
-fn evaluate(object: &Object, operands: &[(Arc<Evaluated>, Mat4)]) -> Evaluated {
+pub(crate) fn evaluate(object: &Object, operands: &[(Arc<Evaluated>, Mat4)], layout: Option<Layout>) -> Evaluated {
     let Some(shape) = &object.shape else { return Evaluated::default() };
     let mut mesh = shape.build();
     let mut error = None;
+    let mut reduced = None;
     if object.centered {
         mesh.translate(-mesh.bounds().center());
     }
@@ -142,16 +172,18 @@ fn evaluate(object: &Object, operands: &[(Arc<Evaluated>, Mat4)]) -> Evaluated {
                     error = too_many();
                     break;
                 }
+                if let Modifier::Decimate { .. } = modifier {
+                    reduced = Some((mesh.triangle_count(), next.triangle_count()));
+                }
                 mesh = next;
             }
             ObjectModifier::Boolean(b) => {
                 let Some((operand, matrix)) = operands.next() else { continue };
                 let mut other = operand.baked();
                 other.transform(*matrix);
-                match boolean(&mesh, &other, b.op) {
-                    Ok(result) => mesh = result,
-                    Err(e) => error = Some(e),
-                }
+                let (result, problem) = combine(&mesh, &other, b);
+                mesh = result.unwrap_or(mesh);
+                error = problem.or(error);
             }
         }
     }
@@ -159,5 +191,31 @@ fn evaluate(object: &Object, operands: &[(Arc<Evaluated>, Mat4)]) -> Evaluated {
         return Evaluated { error: Some("the shape produced invalid coordinates".into()), ..Evaluated::default() };
     }
     let swatches = mesh.faces.iter().map(|f: &Face| object.swatch(f.slot)).collect();
-    Evaluated { mesh, swatches, error }
+    let normals = (object.smooth > 0.0).then(|| Normals::smooth(&mesh, object.smooth));
+    let mut uvs = None;
+    let mut keeps_paint = false;
+    if let Some((how, layout)) = object.unwrap.zip(layout) {
+        let page = UVec2::from(layout.page).as_vec2();
+        let painted = object.painted.as_ref().filter(|p| p.unwrap == how);
+        uvs = painted.and_then(|p| p.uvs(&mesh, layout.unit, page));
+        keeps_paint = uvs.is_some();
+        uvs = uvs.or_else(|| Some(Uvs::unwrap(&mesh, layout.unit, how.angle, page, how.gap)));
+    }
+    Evaluated { mesh, swatches, normals, uvs, keeps_paint, error, reduced, ..Evaluated::default() }
+}
+
+/// Falls back to a sharp seam where a soft one is not possible.
+fn combine(a: &Mesh, b: &Mesh, how: &BooleanRef) -> (Option<Mesh>, Option<String>) {
+    let mut problem = None;
+    if how.blend > 0.0 {
+        match blend(a, b, how.op, how.blend, how.detail) {
+            Ok(mesh) if mesh.faces.len() <= MAX_FACES => return (Some(mesh), None),
+            Ok(_) => problem = Some("the detail is too fine for an object of this size".into()),
+            Err(e) => problem = Some(e),
+        }
+    }
+    match boolean(a, b, how.op) {
+        Ok(mesh) => (Some(mesh), problem),
+        Err(e) => (None, problem.or(Some(e))),
+    }
 }

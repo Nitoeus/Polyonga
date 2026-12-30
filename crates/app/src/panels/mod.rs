@@ -1,22 +1,44 @@
+mod arrange;
+mod bake_panel;
+mod bones;
 pub mod chat;
+mod check;
+mod clip_panel;
+mod clips;
+mod colors;
 mod inspector;
 mod library;
+mod menus;
 mod mesh_panel;
 mod modifiers;
 mod outliner;
+mod paint_panel;
 mod palette;
+mod pose_panel;
 mod quick_bar;
 mod rail;
+mod rig_panel;
+mod sculpt_panel;
 mod section;
 mod shape_params;
+mod slot_colors;
+mod status;
+mod texture_panel;
 mod tools;
 mod top_bar;
+mod weight_panel;
 
-pub use inspector::{show as inspector, width as inspector_width};
-pub use library::{parts, shapes};
+pub use bones::show as bones;
+pub use clips::show as clips;
+pub use colors::list as colors;
+pub use inspector::{
+    is_shown as has_inspector, show as inspector, show_button as inspector_button, width as inspector_width,
+};
+pub use library::{SHAPES, show as library};
 pub use outliner::show as outliner;
 pub use palette::show as palette;
 pub use quick_bar::show as quick_bar;
 pub use rail::show as rail;
-pub use tools::show as tools;
-pub use top_bar::{show as top_bar, title};
+pub use status::show as status;
+pub use tools::{light_choice, show as tools};
+pub use top_bar::{name, show as top_bar, title};

@@ -1,21 +1,34 @@
 use crate::editor::{Editor, LeftTab};
 use crate::icons::Icon;
-use crate::widgets::labeled_icon_button;
-use eframe::egui::Ui;
+use crate::widgets::tile;
+use eframe::egui::{Ui, vec2};
 
-/// Column of buttons that choose what the left panel shows.
+/// Row of buttons that choose what the left panel shows.
 pub fn show(ui: &mut Ui, ed: &mut Editor) {
-    let (i18n, theme) = (ed.i18n(), ed.theme());
-    ui.spacing_mut().item_spacing.y = 8.0;
-    for (tab, icon, name) in [
-        (LeftTab::Parts, Icon::Parts, "tab.parts"),
-        (LeftTab::Shapes, Icon::Shape, "tab.shapes"),
-        (LeftTab::Scene, Icon::Scene, "tab.scene"),
-        (LeftTab::Chat, Icon::Sparkle, "tab.chat"),
-    ] {
-        let selected = ed.left_tab == tab;
-        if labeled_icon_button(ui, &theme, icon, i18n.t(name), i18n.t(tab.title()), selected).clicked() {
-            ed.left_tab = tab;
+    let tabs = ed.workspace.tabs();
+    let gap = 4.0;
+    let width = (ui.available_width() - gap * (tabs.len() as f32 - 1.0)) / tabs.len() as f32;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for &tab in tabs {
+            tab_button(ui, ed, tab, width);
         }
+    });
+    ui.add_space(4.0);
+}
+
+fn tab_button(ui: &mut Ui, ed: &mut Editor, tab: LeftTab, width: f32) {
+    let (i18n, theme) = (ed.i18n(), ed.theme());
+    let (icon, name) = match tab {
+        LeftTab::Add => (Icon::Parts, "tab.add"),
+        LeftTab::Scene => (Icon::Scene, "tab.scene"),
+        LeftTab::Chat => (Icon::Sparkle, "tab.chat"),
+        LeftTab::Colors => (Icon::Palette, "tab.colors"),
+        LeftTab::Bones => (Icon::Bone, "tab.bones"),
+        LeftTab::Clips => (Icon::Clip, "tab.clips"),
+    };
+    let selected = ed.left_tab == tab;
+    if tile(ui, &theme, icon, [i18n.t(name), i18n.t(tab.title())], selected, vec2(width, 48.0)).clicked() {
+        ed.left_tab = tab;
     }
 }

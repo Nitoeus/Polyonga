@@ -13,6 +13,9 @@ impl App {
         self.is_running = true;
         Recovery::claim();
         self.recovery = Recovery::offer(&mut self.editor);
+        if self.editor.settings.tour {
+            self.editor.start_tour();
+        }
         self.editor.connected = AiDialog::new(AiTab::Programs).connected();
         if self.editor.settings.check_updates {
             self.updater.check(ctx);

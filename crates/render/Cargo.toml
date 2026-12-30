@@ -17,7 +17,8 @@ polyonga-geometry.workspace = true
 bytemuck.workspace = true
 egui-wgpu.workspace = true
 glam.workspace = true
+serde.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 polyonga-export.workspace = true
-tokio.workspace = true

@@ -1,7 +1,8 @@
 use crate::cleanup::{dissolve_coplanar, fill_slivers, fix_t_junctions};
 use crate::mesh::{Face, Mesh};
+use crate::sharp::edge_key;
 use crate::triangulate::triangulate;
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 const EPSILON: f64 = 1e-5;
@@ -214,6 +215,16 @@ fn combine(a: &Mesh, b: &Mesh, op: BooleanOp) -> Vec<Polygon> {
     a.into_polygons()
 }
 
+/// Edges marked as sharp that the cut left whole keep their mark.
+fn keep_sharp(mesh: &mut Mesh, sources: [&Mesh; 2], tolerance: f32) {
+    let find = |p: Vec3| mesh.positions.iter().position(|q| q.distance(p) < tolerance).map(|v| v as u32);
+    let at = |source: &Mesh, v: u32| find(source.positions[v as usize]);
+    let edges = sources.iter().flat_map(|m| m.sharp.iter().map(move |&(a, b)| (at(m, a), at(m, b))));
+    let found = edges.filter_map(|(a, b)| Some(edge_key(a?, b?))).filter(|(a, b)| a != b).collect();
+    mesh.sharp = found;
+    mesh.prune_sharp();
+}
+
 /// Combines two closed meshes and returns a clean, closed polygon mesh.
 pub fn boolean(a: &Mesh, b: &Mesh, op: BooleanOp) -> Result<Mesh, String> {
     if a.faces.is_empty() || b.faces.is_empty() {
@@ -241,5 +252,6 @@ pub fn boolean(a: &Mesh, b: &Mesh, op: BooleanOp) -> Result<Mesh, String> {
     fix_t_junctions(&mut mesh, 1e-4 * scale);
     fill_slivers(&mut mesh, 1e-4 * scale);
     dissolve_coplanar(&mut mesh);
+    keep_sharp(&mut mesh, [a, b], 1e-4 * scale);
     Ok(mesh)
 }

@@ -1,13 +1,17 @@
 //! Opening, saving and exporting. File dialogs block, so these tasks run while the
 //! project is not locked and AI tools can keep working.
 
-use crate::dialogs::Next;
+use crate::actions::put_picture;
+use crate::dialogs::{Dialog, Next};
 use crate::editor::{Editor, LeftTab, Tool};
+use crate::panels::name;
 use crate::recovery::Recovery;
+use crate::workspace::Workspace;
 use polyonga_ai::SharedSession;
+use polyonga_core::image::Image;
 use polyonga_core::paths::write_atomic;
 use polyonga_core::{ObjectId, Session, project};
-use polyonga_export::Format;
+use polyonga_export::{Format, Imported, Options, Package};
 use rfd::FileDialog;
 use std::path::{Path, PathBuf};
 
@@ -18,11 +22,15 @@ pub enum FileTask {
     /// Continues with something else after saving.
     Save(Option<Next>),
     SaveAs(Option<Next>),
+    /// OBJ or STL. GLB files are prepared in their own window.
     Export(Format, Option<Vec<ObjectId>>),
+    SaveModel(Box<Package>),
     SavePicture(Vec<u8>),
     /// Without a path the user is asked for a file.
     ImportKit(Option<PathBuf>),
     ImportModel(Option<PathBuf>),
+    /// Picture for the selected shapes.
+    Texture(Option<PathBuf>),
 }
 
 pub fn run(ed: &mut Editor, shared: &SharedSession, task: FileTask) {
@@ -64,9 +72,15 @@ fn perform(ed: &mut Editor, shared: &SharedSession, task: FileTask) -> Result<()
             let Some(path) = dialog.save_file() else { return Ok(()) };
             let path = with_extension(path, extension);
             let doc = shared.lock().doc().clone();
-            polyonga_export::export(&doc, ids.as_deref(), &path)?;
+            polyonga_export::export(&doc, ids.as_deref(), &path, Options::default())?;
             done(ed, "file.exported", &path);
             Ok(())
+        }
+        FileTask::SaveModel(package) => {
+            let name = format!("{}.glb", base_name(ed, shared));
+            let dialog = FileDialog::new().add_filter("GLB", &["glb"]).set_file_name(name);
+            let Some(path) = dialog.save_file() else { return Ok(()) };
+            save_model(ed, &package, &with_extension(path, "glb"))
         }
         FileTask::SavePicture(png) => {
             let name = format!("{}.png", base_name(ed, shared));
@@ -81,23 +95,31 @@ fn perform(ed: &mut Editor, shared: &SharedSession, task: FileTask) -> Result<()
             let ask = || FileDialog::new().add_filter(i18n.t("file.kit"), &["json"]).pick_file();
             let Some(path) = path.or_else(ask) else { return Ok(()) };
             ed.kit = ed.library.import(&path)?;
-            ed.left_tab = LeftTab::Parts;
+            ed.enter(Workspace::Model);
+            ed.left_tab = LeftTab::Add;
             done(ed, "file.imported", &path);
             Ok(())
         }
         FileTask::ImportModel(path) => {
-            let kinds = ["obj", project::EXTENSION, project::OLD_EXTENSION];
+            let kinds = [&polyonga_export::MODELS[..], &[project::EXTENSION, project::OLD_EXTENSION]].concat();
             let ask = || FileDialog::new().add_filter(i18n.t("file.model"), &kinds).pick_file();
             let Some(path) = path.or_else(ask) else { return Ok(()) };
             import_model(ed, shared, &path)
+        }
+        FileTask::Texture(path) => {
+            let ask = || FileDialog::new().add_filter("PNG", &["png"]).pick_file();
+            let Some(path) = path.or_else(ask) else { return Ok(()) };
+            let image = Image::load(&path)?;
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            put_picture(ed, &mut shared.lock(), &name, image)?;
+            done(ed, "file.imported", &path);
+            Ok(())
         }
     }
 }
 
 fn base_name(ed: &Editor, shared: &SharedSession) -> String {
-    let path = shared.lock().path.clone();
-    let stem = path.as_deref().and_then(Path::file_stem).map(|s| s.to_string_lossy().into_owned());
-    stem.unwrap_or_else(|| ed.i18n().t("file.untitled").into())
+    name(ed, &shared.lock())
 }
 
 fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
@@ -116,15 +138,33 @@ fn done(ed: &mut Editor, key: &str, path: &Path) {
     ed.toasts.info(text);
 }
 
+/// Writes the files of a model.
+pub fn save_model(ed: &mut Editor, package: &Package, path: &Path) -> Result<(), String> {
+    // The system only asked about the first file.
+    let paths = Package::paths(path, package.options());
+    if let Some(taken) = paths[1..].iter().find(|p| p.exists() && !path.exists()) {
+        let name = taken.file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("another file is in the way: {name}"));
+    }
+    package.write(path)?;
+    done(ed, "file.exported", path);
+    Ok(())
+}
+
 /// Adds the objects of a model or of another project to the open one.
 pub fn import_model(ed: &mut Editor, shared: &SharedSession, path: &Path) -> Result<(), String> {
-    let model = polyonga_export::import(path)?;
+    let Imported { doc: model, notes } = polyonga_export::import(path)?;
     let mut session = shared.lock();
     session.selection = session.edit(|doc| doc.merge(&model))?;
     ed.reset_modes();
-    ed.tool = Tool::Move;
+    ed.set_tool(Tool::Move);
     ed.frame(&session);
     done(ed, "file.imported", path);
+    if !notes.is_empty() {
+        let i18n = ed.i18n();
+        let notes: Vec<_> = notes.into_iter().map(|note| i18n.error(note)).collect();
+        ed.toasts.info(notes.join("\n"));
+    }
     Ok(())
 }
 
@@ -135,9 +175,10 @@ pub fn receive(ed: &mut Editor, session: &mut Session, path: PathBuf) {
     match extension.as_str() {
         project::EXTENSION | project::OLD_EXTENSION => ed.leave(session, Next::Open(Some(path))),
         "json" => ed.files.push(FileTask::ImportKit(Some(path))),
-        "obj" => ed.files.push(FileTask::ImportModel(Some(path))),
+        kind if polyonga_export::MODELS.contains(&kind) => ed.files.push(FileTask::ImportModel(Some(path))),
+        "png" => ed.files.push(FileTask::Texture(Some(path))),
         _ => {
-            ed.report::<()>(Err("Polyonga opens projects, part kits and .obj models".into()));
+            ed.report::<()>(Err("Polyonga opens projects, part kits, .glb and .obj models and .png pictures".into()));
         }
     }
 }
@@ -151,7 +192,10 @@ pub fn open(ed: &mut Editor, shared: &SharedSession, path: &Path) -> Result<(), 
     ed.settings.remember(path);
     let mut session = shared.lock();
     session.open(doc, Some(path.to_owned()));
-    ed.report(Recovery::discard());
+    // A file given at the start does not decide about work that is still offered.
+    if !matches!(ed.dialog, Some(Dialog::Recover(_))) {
+        ed.report(Recovery::discard());
+    }
     ed.reset_modes();
     ed.frame(&session);
     Ok(())

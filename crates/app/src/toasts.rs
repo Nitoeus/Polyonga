@@ -11,6 +11,13 @@ struct Toast {
     born: Instant,
 }
 
+impl Toast {
+    /// Long messages stay longer, one second for every 20 letters.
+    fn lifetime(&self) -> Duration {
+        LIFETIME + Duration::from_secs(self.text.chars().count().saturating_sub(60) as u64 / 20)
+    }
+}
+
 /// Short messages at the bottom of the 3D view.
 #[derive(Default)]
 pub struct Toasts(Vec<Toast>);
@@ -40,7 +47,7 @@ impl Toasts {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, theme: &Theme, view: egui::Rect) {
-        self.0.retain(|t| t.born.elapsed() < LIFETIME);
+        self.0.retain(|t| t.born.elapsed() < t.lifetime());
         if self.0.is_empty() {
             return;
         }

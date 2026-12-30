@@ -20,7 +20,13 @@ $env:POLYONGA_SHOTS = "$PWD\docs\images"
 cargo test -p polyonga --test pictures
 ```
 
-`POLYONGA_DATA_DIR`, deneme kopyasına kendi klasörünü verir; böylece ayarlarınız olduğu gibi kalır.
+Bir milyon üçgenli sahneler ekran kartında, tek başına ve sürüm derlemesiyle ölçülür:
+
+```powershell
+cargo test --release -p polyonga --test large -- --ignored --nocapture
+```
+
+`POLYONGA_DATA_DIR`, deneme kopyasına kendi klasörünü verir; böylece ayarlarınız olduğu gibi kalır. [Yeni kullanıcılarla deneme](testing.tr.md) bununla ilk açılışı izler.
 
 Aşağıdaki komut kurulum dosyasını, taşınabilir sürümü ve doğrulama değerlerini `releases/` klasörüne yazar. [Inno Setup 6](https://jrsoftware.org/isinfo.php) gerekir; `-NoInstaller` ile yalnızca taşınabilir sürüm hazırlanır:
 
@@ -36,6 +42,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | `assets/i18n/` | İngilizce ve Türkçe bütün metinler; her anahtar iki dosyada da bulunur |
 | `assets/kits/` | Hazır parça paketleri |
 | `assets/palettes.json` | Standart renkler ve paletler |
+| `assets/examples.json` | Örnek projeler |
 | `assets/logo/` | Logo |
 | `scripts/` | Paketleme ve lisansları toplama |
 | `docs/` | Kılavuz ve resimler |
@@ -47,20 +54,21 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | `app` | Pencere: görünüm, paneller, iletişim kutuları, ayarlar ve güncelleme |
 | `ai` | Yapay zekanın araçları, MCP sunucusu, açık pencereyle bağlantı, diğer yapay zeka programlarını bağlama ve sohbet |
 | `render` | Sahneyi çizer, farenin altındakini bulur |
-| `export` | GLB, OBJ, STL ve PNG yazar, OBJ okur |
+| `export` | GLB, OBJ, STL ve PNG yazar, GLB ve OBJ okur |
 | `core` | Projeler, geri alma, paletler, parça paketleri ve dosyalar |
 | `geometry` | Şekiller, değiştiriciler, birleştirme ve serbest düzenleme |
 
-Düğmeler, menüler ve kısayollar bir `Action` oluşturur; bu, karenin sonunda çalışır. Projedeki her değişiklik `Session::edit` üzerinden geçer: başarısız olursa hiçbir şey değişmez, başarılı olursa tek bir geri alma adımıdır. Yapay zeka da aynı işlevleri kullanır, bu yüzden yaptıkları geri alınabilir.
+Düğmeler, menüler ve kısayollar bir `Action` oluşturur; bu, karenin sonunda çalışır. `app/src/commands/table.rs` her komutu kısayolu, neye ihtiyaç duyduğu ve MCP aracıyla listeler; menüler, kısayollar ve arama onu okur, bir test de araç ya da gerekçe ister. Projedeki her değişiklik `Session::edit` üzerinden geçer: başarısız olursa hiçbir şey değişmez, başarılı olursa tek bir geri alma adımıdır. Yapay zeka da aynı işlevleri kullanır, bu yüzden yaptıkları geri alınabilir.
 
 `Evaluator` nesneleri modele dönüştürür ve bunu yalnızca değişenler için yineler.
 
 ## Yeni şeyler ekleme
 
 - **Parça:** `assets/kits` içindeki bir dosyada tanımlayın. Programda kaydedilen parça da aynı biçimdedir.
+- **Örnek proje:** `assets/examples.json` içinde parçalarla ya da `add_objects` aracının aldığı nesnelerle tanımlayın. Adı Dosya menüsünde ve turda kendiliğinden görünür; aramadaki komutunu `commands/table.rs` dosyasına ekleyin.
 - **Şekil veya değiştirici:** `geometry` içindeki `Shape` veya `Modifier` türüne, ayarlarını `panels/shape_params.rs` veya `panels/modifiers.rs` dosyasına, metinlerini iki dile ekleyin. Testler her birinin kapalı bir model kurduğunu ve metinlerinin bulunduğunu denetler.
 - **Yapay zeka servisi veya programı:** servisi `ai/src/chat/providers.rs` dosyasına, programı ayar dosyasıyla birlikte `ai/src/connect/mod.rs` dosyasına ekleyin.
-- **Yapay zeka aracı:** `ai/src/tools/schema.rs` içinde tanımlayın, `ai/src/tools/mod.rs` içinde çalıştırın.
+- **Yapay zeka aracı:** `ai/src/tools` içinde kendi kodunun yanında tanımlayın, `schema.rs` içindeki listeye ekleyin, `mod.rs` içinde çalıştırın. Her konuşma bu listenin tamamıyla başlar, bu yüzden uzunluğunu bir test sınırlar: seyrek kullanılan alanları `more` ile yalnızca adıyla verin, uzun açıklamaları `topics.rs` dosyasına yazın. Şemadaki sınırlar kendiliğinden denetlenir.
 
 ## Yeni sürüm
 

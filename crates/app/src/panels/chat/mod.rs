@@ -10,7 +10,7 @@ use crate::dialogs::ai::{AiDialog, AiTab};
 use crate::editor::Editor;
 use crate::icons::Icon;
 use crate::system;
-use crate::widgets::{accent_button, card, icon_button, title, wide_button};
+use crate::widgets::{card, icon_button, tint_button, title, wide_button};
 use composer::Wish;
 use eframe::egui::{Align, Button, Layout, RichText, ScrollArea, Stroke, Ui, vec2};
 use messages::{Message, State, Steps, StepsAction};
@@ -239,13 +239,13 @@ fn setup(ui: &mut Ui, ed: &mut Editor, provider: &Provider, status: Status) {
         let size = vec2(ui.available_width(), 30.0);
         if status == Status::NeedsKey {
             ui.label(i18n.t("settings.key_missing").replace("{key}", &provider.key_name));
-            if ui.add_sized(size, accent_button(&theme, i18n.t("settings.open_keys"))).clicked() {
+            if ui.add_sized(size, tint_button(&theme, i18n.t("settings.open_keys"))).clicked() {
                 let result = prepare_key_file(&provider.key_name).and_then(|path| system::edit_text(&path));
                 ed.report(result);
             }
         } else {
             ui.label(i18n.t("chat.need_model").replace("{name}", &provider.name));
-            if ui.add_sized(size, accent_button(&theme, i18n.t("chat.pick_model"))).clicked() {
+            if ui.add_sized(size, tint_button(&theme, i18n.t("chat.pick_model"))).clicked() {
                 open_settings(ed, AiTab::Assistant);
             }
         }

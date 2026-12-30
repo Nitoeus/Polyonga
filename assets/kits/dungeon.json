@@ -1,5 +1,6 @@
 {
   "id": "dungeon",
+  "version": 2,
   "name": { "en": "Dungeon", "tr": "Zindan" },
   "parts": [
     {

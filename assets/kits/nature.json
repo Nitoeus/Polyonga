@@ -1,5 +1,6 @@
 {
   "id": "nature",
+  "version": 2,
   "name": { "en": "Nature", "tr": "Doğa" },
   "parts": [
     {

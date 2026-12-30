@@ -108,13 +108,13 @@ fn pictures(lang: Lang, dark: bool) {
 
     let crystal = Shape::Cylinder(Cylinder { radius: 0.3, top_radius: 0.3, height: 1.4, sides: 6 });
     let modifiers = vec![
-        Modifier::Bevel { width: 0.07, rounds: 1 },
+        Modifier::Bevel { width: 0.07, rounds: 1, classic: false },
         Modifier::Taper { amount: 0.55 },
         Modifier::Twist { angle: 40.0 },
         Modifier::RadialArray { count: 5, axis: Axis::Y, radius: 0.75 },
     ];
     one_shape(&mut ui, if is_turkish { "Kristal" } else { "Crystal" }, crystal, "purple", modifiers);
-    ui.state_mut().editor.left_tab = LeftTab::Shapes;
+    show_shapes(&mut ui);
     look(&mut ui, 35.0, 28.0, 0.9);
     shot(&mut ui, &format!("shapes-{end}"));
 
@@ -125,7 +125,7 @@ fn pictures(lang: Lang, dark: bool) {
     ui.run();
     for (amount, distance) in [(0.2, 0.6), (0.3, 0.35)] {
         let faces = vec![top(&ui, id)];
-        ui.state_mut().editor.act(Action::Mesh(MeshOp::InsetFaces { faces, amount }));
+        ui.state_mut().editor.act(Action::Mesh(MeshOp::InsetFaces { faces, amount, together: false }));
         ui.run();
         let faces = vec![top(&ui, id)];
         ui.state_mut().editor.act(Action::Mesh(MeshOp::ExtrudeFaces { faces, distance }));
@@ -152,9 +152,9 @@ fn pictures(lang: Lang, dark: bool) {
         session.open(copy, None);
         session.mark_saved();
     }
-    ui.state_mut().editor.left_tab = LeftTab::Parts;
+    ui.state_mut().editor.left_tab = LeftTab::Add;
     look(&mut ui, 35.0, 24.0, 1.0);
-    let mut picture = PictureDialog::new(ui.state().editor.camera);
+    let mut picture = PictureDialog::new(ui.state().editor.camera, Default::default());
     picture.set_directions(8, 256);
     ui.state_mut().editor.dialog = Some(Dialog::Picture(Box::new(picture)));
     ui.run();

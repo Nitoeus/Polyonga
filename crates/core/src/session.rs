@@ -1,14 +1,7 @@
 use crate::document::Document;
+use crate::history::{History, Snapshot};
 use crate::object::ObjectId;
 use std::path::PathBuf;
-
-const UNDO_LIMIT: usize = 200;
-
-#[derive(Clone)]
-struct Snapshot {
-    doc: Document,
-    revision: u64,
-}
 
 /// An open project with undo history and selection. The editor and the AI tools both
 /// change the document through [`Session::edit`].
@@ -18,8 +11,8 @@ pub struct Session {
     revision: u64,
     last_revision: u64,
     saved_revision: u64,
-    undo: Vec<Snapshot>,
-    redo: Vec<Snapshot>,
+    undo: History,
+    redo: History,
     in_gesture: bool,
     gesture_saved: bool,
     pub selection: Vec<ObjectId>,
@@ -59,9 +52,6 @@ impl Session {
         }
         if !(self.in_gesture && self.gesture_saved) {
             self.undo.push(Snapshot { doc: self.doc.clone(), revision: self.revision });
-            if self.undo.len() > UNDO_LIMIT {
-                self.undo.remove(0);
-            }
             self.gesture_saved = self.in_gesture;
         }
         self.redo.clear();
@@ -94,6 +84,10 @@ impl Session {
         }
     }
 
+    pub fn is_in_gesture(&self) -> bool {
+        self.in_gesture
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -111,7 +105,7 @@ impl Session {
 
     /// Whether the project can go back to the state with this [`revision`](Self::revision).
     pub fn can_undo_to(&self, revision: u64) -> bool {
-        self.undo.iter().any(|s| s.revision == revision)
+        self.undo.contains(revision)
     }
 
     /// Undoes everything since a revision, one step after the other, so that it can be redone.

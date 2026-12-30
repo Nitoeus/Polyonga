@@ -1,11 +1,23 @@
 //! The 3D view.
 
+mod drag;
+mod ghosts;
 mod gizmo;
+mod grip;
 mod input;
+mod knife;
+mod measuring;
 mod mesh_input;
+mod mirror;
+mod outline;
 mod overlay;
 mod paint;
+mod painting;
+mod rigging;
+mod sculpting;
 mod selecting;
+mod snap;
+mod weighting;
 
 pub use input::ViewInput;
 
@@ -15,12 +27,12 @@ use eframe::egui::{self, Pos2, Rect, Sense, TextureId, Ui, pos2, vec2};
 use eframe::egui_wgpu::RenderState;
 use egui_wgpu::wgpu;
 use glam::{Mat4, Vec2, Vec3};
-use polyonga_core::{Instance, Palette, Session};
-use polyonga_render::{Backdrop, Camera, Frame, Line, Ray, Renderer, Target};
+use polyonga_core::{Cover, Evaluated, Instance, Palette, Picture, Session};
+use polyonga_render::{Backdrop, Camera, Frame, Light, Line, Ray, Renderer, Target};
 use std::sync::Arc;
 
 /// Converts between the screen and the scene.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct View {
     pub rect: Rect,
     pub camera: Camera,
@@ -59,12 +71,15 @@ impl View {
 #[derive(PartialEq)]
 struct Drawn {
     camera: Camera,
-    instances: Vec<(usize, Mat4)>,
+    instances: Vec<(usize, Mat4, Option<Cover>)>,
     palette: Palette,
     backdrop: Backdrop,
+    light: Light,
     lines: Vec<Line>,
     lines_on_top: Vec<Line>,
+    ghosts: Vec<(usize, Mat4)>,
     pixels_per_point: f32,
+    patches: u64,
 }
 
 pub struct Viewport {
@@ -73,7 +88,14 @@ pub struct Viewport {
     target: Option<(Target, TextureId)>,
     drawn: Option<Drawn>,
     input: ViewInput,
-    edges: overlay::EdgeCache,
+    edges: outline::EdgeCache,
+    ghosts: ghosts::Ghosts,
+    /// Mesh whose copy on the graphics card shows a stroke that is not finished.
+    patched: Option<Arc<Evaluated>>,
+    /// Picture whose copy on the graphics card shows a stroke, and who painted it.
+    painted: Option<(Arc<Picture>, Arc<()>)>,
+    /// Number of changes to such copies.
+    patches: u64,
 }
 
 impl Viewport {
@@ -86,6 +108,10 @@ impl Viewport {
             drawn: None,
             input: ViewInput::default(),
             edges: Default::default(),
+            ghosts: Default::default(),
+            patched: None,
+            painted: None,
+            patches: 0,
         }
     }
 
@@ -101,6 +127,8 @@ impl Viewport {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "3D view"));
         ed.aspect = rect.aspect_ratio();
         self.input.update(ui, &response, rect, ed, session);
+        self.show_strokes(ed);
+        self.show_paint(ed);
 
         let view = View { rect, camera: ed.camera };
         let theme = ed.theme();
@@ -136,18 +164,26 @@ impl Viewport {
             instances.extend(placing.instances());
             palette = &placing.palette;
         }
+        let bone = ed.rigging.bone.zip(ed.weighting.body.as_ref());
+        let bone = bone.and_then(|(bone, body)| body.rig.index(bone)).map(|i| i as u16);
+        let shown = self.show_weights(&mut ed.weighting, bone, &mut instances, palette);
+        let palette = shown.as_ref().unwrap_or(palette);
+        let ghosts = self.ghosts.update(ed, session);
         let drawn = Drawn {
             camera: ed.camera,
-            instances: instances.iter().map(|i| (Arc::as_ptr(&i.mesh) as usize, i.world)).collect(),
+            instances: instances.iter().map(|i| (Arc::as_ptr(&i.mesh) as usize, i.world, i.cover.clone())).collect(),
             palette: palette.clone(),
             backdrop: Backdrop {
                 color: Some(theme::to_array(theme.sky)),
                 grid: theme::line_color(theme.grid, if theme.dark { 0.45 } else { 0.55 }),
                 ground_shadow: if theme.dark { 0.38 } else { 0.28 },
             },
+            light: ed.settings.light,
             lines,
             lines_on_top,
+            ghosts: ghosts.iter().map(|g| (Arc::as_ptr(&g.instance.mesh) as usize, g.instance.world)).collect(),
             pixels_per_point,
+            patches: self.patches,
         };
         let resized = self.target.as_ref().is_none_or(|(t, _)| t.size != size);
         if resized {
@@ -160,14 +196,74 @@ impl Viewport {
                 instances: &instances,
                 palette: &drawn.palette,
                 backdrop: drawn.backdrop,
+                light: drawn.light,
+                fill: 0.0,
                 lines: &drawn.lines,
                 lines_on_top: &drawn.lines_on_top,
+                ghosts: self.ghosts.shown(),
                 pixels_per_point,
             };
             self.renderer.render(target, &frame);
             self.drawn = Some(drawn);
         }
         *texture
+    }
+
+    /// Sends what a brush changed to the graphics card, or takes it back when the stroke
+    /// was given up.
+    fn show_strokes(&mut self, ed: &mut Editor) {
+        let body = ed.sculpt.as_mut().map(|s| &mut s.body);
+        let is_same = |old: &mut Arc<Evaluated>| body.as_ref().is_some_and(|b| Arc::ptr_eq(&b.on_card, old));
+        if let Some(old) = self.patched.take_if(|old| !is_same(old)) {
+            self.renderer.forget(&old);
+            self.patches += 1;
+        }
+        let Some(body) = body else { return };
+        if !body.changes.is_empty() {
+            let (mesh, normals) = (body.sculptor.mesh(), body.sculptor.normals());
+            self.renderer.patch(&body.on_card, mesh, normals, &body.changes);
+            body.changes.clear();
+            self.patched = Some(body.on_card.clone());
+            self.patches += 1;
+        }
+        if !Arc::ptr_eq(&body.on_card, &body.shown) {
+            // Pictures lie differently on the new shape.
+            if body.shown.uvs.is_some() {
+                self.renderer.forget(&body.on_card);
+                self.patches += 1;
+            } else {
+                self.renderer.hand_over(&body.on_card, &body.shown);
+            }
+            body.on_card = body.shown.clone();
+            self.patched = None;
+        }
+    }
+
+    /// The same for the picture that is being painted.
+    fn show_paint(&mut self, ed: &mut Editor) {
+        let body = ed.painting.as_mut().map(|p| &mut p.body);
+        let is_same = |(_, token): &mut (_, Arc<()>)| body.as_ref().is_some_and(|b| Arc::ptr_eq(&b.token, token));
+        if let Some((old, _)) = self.painted.take_if(|old| !is_same(old)) {
+            self.renderer.forget_picture(&old);
+            self.patches += 1;
+        }
+        let Some(body) = body else { return };
+        let shown = &mut body.on_card;
+        if let Some(area) = shown.changes.take() {
+            self.renderer.patch_picture(&shown.picture, body.painter.pixels(), area);
+            self.painted = Some((shown.picture.clone(), body.token.clone()));
+            self.patches += 1;
+        }
+        if !Arc::ptr_eq(&shown.picture, &body.picture) {
+            // Another number means that other objects go on with the old picture.
+            if shown.picture.id == body.picture.id {
+                self.renderer.hand_over_picture(&shown.picture, &body.picture);
+            } else {
+                self.renderer.forget_picture(&shown.picture);
+            }
+            shown.picture = body.picture.clone();
+            self.painted = None;
+        }
     }
 
     fn resize(&mut self, size: [u32; 2]) {

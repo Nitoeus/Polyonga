@@ -13,11 +13,12 @@ const HALF_WIDTH: f32 = 80.0;
 const HEIGHT: f32 = 46.0;
 
 /// The most common commands, right above the selected objects. Stays inside of `area` and
-/// beside the `panel` in its right corner.
-pub fn show(ctx: &Context, ed: &mut Editor, session: &Session, view: &View, area: Rect, panel: Option<Rect>) {
+/// beside or below the `card` in its left corner.
+pub fn show(ctx: &Context, ed: &mut Editor, session: &Session, view: &View, area: Rect, card: Option<Rect>) {
     // It would be in the way while something moves or while single faces are edited.
     let is_dragging = ctx.input(|i| i.pointer.is_decidedly_dragging());
-    if session.selection.is_empty() || ed.mesh_edit.is_some() || ed.placing.is_some() || is_dragging {
+    let is_editing = ed.mesh_edit.is_some() || ed.sculpt.is_some() || ed.painting.is_some() || ed.workspace.has_bones();
+    if session.selection.is_empty() || is_editing || ed.placing.is_some() || is_dragging {
         return;
     }
     let bounds = ed.selection_bounds(session);
@@ -36,10 +37,16 @@ pub fn show(ctx: &Context, ed: &mut Editor, session: &Session, view: &View, area
     if !view.rect.contains(center) {
         return;
     }
-    let y = (top.min(tool) - 8.0).clamp(area.top() + HEIGHT, area.bottom());
-    let beside = panel.filter(|p| y - HEIGHT < p.bottom() + 8.0).map_or(area.right(), |p| p.left());
-    let left = area.left() + HALF_WIDTH;
-    let x = center.x.clamp(left, (beside - HALF_WIDTH).max(left));
+    let mut y = (top.min(tool) - 8.0).clamp(area.top() + HEIGHT, area.bottom());
+    let mut left = area.left() + HALF_WIDTH;
+    if let Some(card) = card.filter(|c| y - HEIGHT < c.bottom() + 8.0) {
+        if card.right() + 8.0 + HALF_WIDTH * 2.0 < area.right() {
+            left = card.right() + 8.0 + HALF_WIDTH;
+        } else {
+            y = (card.bottom() + 8.0 + HEIGHT).min(area.bottom());
+        }
+    }
+    let x = center.x.clamp(left, (area.right() - HALF_WIDTH).max(left));
 
     let (i18n, theme) = (ed.i18n(), ed.theme());
     let bar = Area::new(Id::unique("quick bar")).order(Order::Middle).pivot(Align2::CENTER_BOTTOM);

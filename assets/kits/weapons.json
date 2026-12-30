@@ -1,5 +1,6 @@
 {
   "id": "weapons",
+  "version": 2,
   "name": { "en": "Weapons & tools", "tr": "Silah ve alet" },
   "parts": [
     {

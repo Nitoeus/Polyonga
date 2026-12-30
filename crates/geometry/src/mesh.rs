@@ -1,6 +1,7 @@
+use crate::sharp::edge_key;
 use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// A face slot with this bit set stores a palette swatch index directly,
 /// instead of pointing at one of the owning object's color slots.
@@ -55,6 +56,11 @@ impl Bounds {
     pub fn size(&self) -> Vec3 {
         if self.is_empty() { Vec3::ZERO } else { self.max - self.min }
     }
+
+    pub fn corners(self) -> [Vec3; 8] {
+        let pick = |i: usize, bit: usize, axis: usize| if i & bit == 0 { self.min[axis] } else { self.max[axis] };
+        std::array::from_fn(|i| Vec3::new(pick(i, 1, 0), pick(i, 2, 1), pick(i, 4, 2)))
+    }
 }
 
 /// Polygon mesh with n-gon faces and shared vertices.
@@ -62,6 +68,9 @@ impl Bounds {
 pub struct Mesh {
     pub positions: Vec<Vec3>,
     pub faces: Vec<Face>,
+    /// Edges that stay sharp on smooth objects, see [`crate::sharp::edge_key`].
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub sharp: BTreeSet<(u32, u32)>,
 }
 
 impl Mesh {
@@ -80,6 +89,9 @@ impl Mesh {
             return Err("mesh has a non-finite vertex".into());
         }
         let n = self.positions.len() as u32;
+        if self.sharp.iter().any(|&(a, b)| a >= b || b >= n) {
+            return Err("mesh has a sharp edge that does not exist".into());
+        }
         for (i, face) in self.faces.iter().enumerate() {
             if face.verts.len() < 3 {
                 return Err(format!("face {i} has fewer than 3 vertices"));
@@ -113,6 +125,10 @@ impl Mesh {
         verts.iter().map(|&v| self.positions[v as usize]).sum::<Vec3>() / verts.len().max(1) as f32
     }
 
+    pub fn triangle_count(&self) -> usize {
+        self.faces.iter().map(|f| f.verts.len().saturating_sub(2)).sum()
+    }
+
     pub fn bounds(&self) -> Bounds {
         Bounds::from_points(self.positions.iter().copied())
     }
@@ -134,6 +150,13 @@ impl Mesh {
         self.positions.iter_mut().for_each(|p| *p += offset);
     }
 
+    /// True when every face has the same points, wherever they are and whatever color it has.
+    pub fn has_same_faces(&self, other: &Self) -> bool {
+        self.positions.len() == other.positions.len()
+            && self.faces.len() == other.faces.len()
+            && self.faces.iter().zip(&other.faces).all(|(a, b)| a.verts == b.verts)
+    }
+
     /// Applies a matrix and keeps faces pointing outwards when it mirrors.
     pub fn transform(&mut self, matrix: Mat4) {
         self.positions.iter_mut().for_each(|p| *p = matrix.transform_point3(*p));
@@ -148,6 +171,7 @@ impl Mesh {
 
     pub fn append(&mut self, other: &Mesh) {
         let base = self.positions.len() as u32;
+        self.sharp.extend(other.sharp.iter().map(|(a, b)| (a + base, b + base)));
         self.positions.extend_from_slice(&other.positions);
         self.faces.extend(
             other.faces.iter().map(|f| Face::new(f.verts.iter().map(|v| v + base).collect::<Vec<_>>(), f.slot)),
@@ -185,9 +209,7 @@ impl Mesh {
             }));
         }
         self.positions = kept;
-        for face in &mut self.faces {
-            face.verts.iter_mut().for_each(|v| *v = remap[*v as usize]);
-        }
+        self.remap(|v| remap[v as usize]);
         self.drop_degenerate();
     }
 
@@ -214,6 +236,9 @@ impl Mesh {
             }
         }
         self.positions = kept;
+        let edges = std::mem::take(&mut self.sharp);
+        let moved = edges.iter().map(|&(a, b)| edge_key(remap[a as usize], remap[b as usize]));
+        self.sharp = moved.filter(|e| e.1 != u32::MAX).collect();
     }
 }
 

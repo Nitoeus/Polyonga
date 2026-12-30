@@ -1,6 +1,6 @@
 use crate::document::Document;
 use crate::eval::Evaluator;
-use crate::object::{Object, ObjectId, ObjectModifier, Transform};
+use crate::object::{Object, ObjectId, ObjectModifier, Transform, is_zero};
 use glam::Vec3;
 use polyonga_geometry::{BooleanOp, DIRECT_SWATCH, Modifier, Shape};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,9 @@ pub struct ObjectSpec {
     pub color: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub modifiers: Vec<Modifier>,
+    /// Angle in degrees up to which edges look smooth, 0 for flat. Every shape has its default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smooth: Option<f32>,
     /// Shapes joined to, cut from or intersected with this one, in its local space.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub join: Vec<ObjectSpec>,
@@ -34,6 +37,11 @@ pub struct ObjectSpec {
     pub cut: Vec<ObjectSpec>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub intersect: Vec<ObjectSpec>,
+    /// Soft transition to the shape that this one is joined to, cut from or intersected with.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub blend: f32,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub blend_detail: f32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<ObjectSpec>,
 }
@@ -54,9 +62,12 @@ impl Default for ObjectSpec {
             colors: Vec::new(),
             color: None,
             modifiers: Vec::new(),
+            smooth: None,
             join: Vec::new(),
             cut: Vec::new(),
             intersect: Vec::new(),
+            blend: 0.0,
+            blend_detail: 0.0,
             children: Vec::new(),
         }
     }
@@ -81,6 +92,7 @@ impl Document {
         object.parent = parent;
         object.transform = Transform { position: spec.position, rotation: spec.rotation, scale: spec.scale };
         object.centered = spec.centered;
+        object.smooth = spec.smooth.unwrap_or(spec.shape.as_ref().map_or(0.0, Shape::default_smooth)).clamp(0.0, 180.0);
         object.modifiers = spec.modifiers.iter().cloned().map(ObjectModifier::Geometry).collect();
         let colors = spec.color.iter().chain(&spec.colors).map(|c| self.palette.resolve(c));
         let colors = colors.collect::<Result<Vec<_>, _>>()?;
@@ -97,6 +109,7 @@ impl Document {
                     self.get_mut(operand)?.recolor(vec![color]);
                 }
                 self.boolean(id, operand, op)?;
+                self.soften(id, operand, spec.blend, spec.blend_detail)?;
             }
         }
         for child in &spec.children {
@@ -131,7 +144,7 @@ impl Document {
             matches!(&object.shape, Some(Shape::Mesh(m)) if m.faces.iter().any(|f| f.slot & DIRECT_SWATCH != 0));
         if mixed || !object.modifiers.is_sorted_by_key(order) || has_direct_colors {
             let (mesh, colors) = evaluator.object(self, id).compact();
-            spec.shape = Some(Shape::Mesh(mesh));
+            spec.shape = Some(Shape::Mesh(mesh.into()));
             spec.colors = colors.into_iter().map(color_name).collect();
             spec.centered = false;
         } else {
@@ -140,7 +153,8 @@ impl Document {
                 match modifier {
                     ObjectModifier::Geometry(m) => spec.modifiers.push(m.clone()),
                     ObjectModifier::Boolean(b) => {
-                        let operand = self.to_spec(b.operand, evaluator)?;
+                        let mut operand = self.to_spec(b.operand, evaluator)?;
+                        (operand.blend, operand.blend_detail) = (b.blend, b.detail);
                         match b.op {
                             BooleanOp::Union => spec.join.push(operand),
                             BooleanOp::Subtract => spec.cut.push(operand),
@@ -150,6 +164,8 @@ impl Document {
                 }
             }
         }
+        let default = spec.shape.as_ref().map_or(0.0, Shape::default_smooth);
+        spec.smooth = (object.smooth != default).then_some(object.smooth);
         for child in self.children(Some(id)).filter(|c| !operands.contains(&c.id)) {
             spec.children.push(self.to_spec(child.id, evaluator)?);
         }

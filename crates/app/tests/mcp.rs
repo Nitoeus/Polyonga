@@ -4,7 +4,7 @@ use polyonga_ai::live::LiveServer;
 use polyonga_ai::{SharedSession, Toolbox};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 struct Client {
@@ -64,6 +64,45 @@ impl Drop for Client {
     }
 }
 
+/// What an AI does for "make a lamp for my game".
+fn builds_checks_and_exports(client: &mut Client, folder: &Path) {
+    let mut tell = |tool: &str, args: Value| {
+        let answer = client.call(tool, args);
+        assert_ne!(answer["isError"], true, "{tool}: {answer}");
+        answer["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    tell("new_project", json!({ "discard_changes": true }));
+    let smooth = json!([{ "type": "bevel", "width": 0.02 }]);
+    let lamp = json!({ "name": "lamp", "children": [
+        { "name": "foot", "shape": { "type": "cylinder", "radius": 0.3, "height": 0.08 }, "color": "metal", "modifiers": smooth },
+        { "name": "pole", "shape": { "type": "cylinder", "radius": 0.04, "top_radius": 0.04, "height": 1.2 }, "position": [0, 0.08, 0], "color": "metal" },
+        { "name": "shade", "shape": { "type": "tube", "radius": 0.35, "thickness": 0.03, "height": 0.4 }, "position": [0, 1.1, 0], "color": "red" },
+        { "name": "bulb", "shape": { "type": "icosphere", "radius": 0.12 }, "position": [0, 1.18, 0], "color": "light" },
+    ] });
+    let added: Value = serde_json::from_str(&tell("add_objects", json!({ "objects": [lamp] }))).unwrap();
+    let id = added["objects"][0]["id"].clone();
+    tell("arrange_objects", json!({ "ids": [id], "to": "ground" }));
+    let sheet = tell("render_preview", json!({}));
+    assert!(sheet.contains("back_corner"), "{sheet}");
+    let checked: Value = serde_json::from_str(&tell("check_mesh", json!({}))).unwrap();
+    assert_eq!((&checked["checked"], &checked["problems"]), (&json!(4), &json!([])), "{checked}");
+    let (project, model) = (folder.join("lamp.polyonga"), folder.join("lamp.glb"));
+    tell("save_project", json!({ "path": project }));
+    let exported = tell("export_model", json!({ "path": model, "engine": "godot" }));
+    assert!(exported.contains(&format!("exported {} triangles", checked["triangles"])), "{exported}");
+    assert!(exported.contains("4 collision shapes"), "{exported}");
+    // The file is a model again, without any loss.
+    tell("new_project", json!({}));
+    tell("import_model", json!({ "path": model }));
+    let again: Value = serde_json::from_str(&tell("check_mesh", json!({}))).unwrap();
+    assert_eq!((&again["triangles"], &again["problems"]), (&checked["triangles"], &json!([])), "{again}");
+    tell("open_project", json!({ "path": project, "discard_changes": true }));
+    let scene = tell("get_scene", json!({}));
+    assert!(["foot", "pole", "shade", "bulb"].iter().all(|name| scene.contains(name)), "{scene}");
+    tell("new_project", json!({}));
+    tell("add_objects", json!({ "objects": [{ "name": "in memory", "shape": { "type": "box" } }] }));
+}
+
 #[test]
 fn serves_claude_code() {
     let data_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("mcp");
@@ -76,6 +115,12 @@ fn serves_claude_code() {
 
     let mut client = Client::start(&data_dir);
     let tools = client.request("tools/list", json!({}));
+    // Every conversation starts with this list, so it stays shorter than the first one was with 22 tools.
+    let length = tools.to_string().len();
+    assert!(length < 12_947, "the list of tools has {length} characters");
+    let catalog = client.call("get_catalog", json!({}))["content"][0]["text"].as_str().unwrap().len();
+    assert!(catalog < 4_968, "the catalog has {catalog} characters");
+    println!("tools/list: {length} characters, get_catalog: {catalog}");
     let tools = tools["result"]["tools"].as_array().unwrap().clone();
     assert_eq!(tools.len(), polyonga_ai::tools::definitions().len());
 
@@ -86,6 +131,12 @@ fn serves_claude_code() {
     assert_eq!(failed["isError"], true, "{failed}");
     let preview = client.call("render_preview", json!({}));
     assert_eq!(preview["content"][1]["type"], "image");
+    let strokes = json!([{ "tool": "fill", "color": "blue", "everything": true }]);
+    let painted = client.call("paint", json!({ "id": 1, "strokes": strokes }));
+    assert_ne!(painted["isError"], true, "{painted}");
+    assert_ne!(client.call("render_preview", json!({}))["content"][1]["data"], preview["content"][1]["data"]);
+
+    builds_checks_and_exports(&mut client, &data_dir);
 
     // As soon as an editor is open, the same connection works on its project.
     let session = SharedSession::default();

@@ -25,7 +25,7 @@
 
 Bir parça seçin, koymak istediğiniz yere tıklayın, bu kadar. Yedi pakette binalar, doğa, mobilya, araçlar, karakterler, zindan parçaları ve aletler var; yaptıklarınız da kendi paketinizin parçası olabilir.
 
-17 şeklin ayarları her zaman değiştirilebilir. Bir çizgi çizip hacim verin ya da döndürün, şekilleri birbirinden kesin; kenar yumuşatma, tekrarlama, burkma ve bükme gibi değiştiricileri üst üste ekleyin.
+18 şeklin ayarları her zaman değiştirilebilir; her biri düz ya da yumuşak görünebilir. Bir çizgi çizip hacim verin ya da döndürün, şekilleri birbirinden kesin; kenar yumuşatma, tekrarlama, burkma ve bükme gibi değiştiricileri üst üste ekleyin.
 
 <p align="center">
   <picture>
@@ -36,7 +36,7 @@ Bir parça seçin, koymak istediğiniz yere tıklayın, bu kadar. Yedi pakette b
 
 ### Serbest düzenleme
 
-Her şekli serbest modele çevirip noktalarını, kenarlarını ve yüzeylerini taşıyın. Yüzey çıkartın, içe alın, bölün, halka kesin ve yüzeyleri tek tek boyayın.
+Her şeklin noktalarını, kenarlarını ve yüzeylerini taşıyın; değiştiricileri çalışmaya devam eder. Yüzey çıkartın, içe alın, kenar yumuşatın, köprüleyin, bıçakla kesin, iki yanı birden düzenleyin, fırçalarla heykel yapın ve yüzeyleri tek tek boyayın. Tek tıkla ilk şekle dönülür.
 
 <p align="center">
   <picture>
@@ -44,6 +44,10 @@ Her şekli serbest modele çevirip noktalarını, kenarlarını ve yüzeylerini 
     <img src="docs/images/mesh-tr-light.png" alt="Bir kulenin yüzeylerini düzenleme" width="900" />
   </picture>
 </p>
+
+### Renk, iskelet ve hareket
+
+Paletler bütün modelin rengini bir kerede değiştirir; metal, cam ve ışık da vardır. Doğrudan yüzeyi boyayın veya üstüne resim koyun; düz açılımı program yapar. İskelet, kişiye veya hayvana kendiliğinden oturur; yürüme ve zıplama gibi hazır hareketler, anahtar anahtar değiştirebileceğiniz kliplere dönüşür.
 
 ### Oyun, baskı ve resim için hazır
 
@@ -79,12 +83,13 @@ Get-FileHash .\Polyonga-*-Setup.exe
 
 ## Kullanım
 
-Soldan bir parça seçin ve yerleştirmek için görünüme tıklayın. Sonra:
+Kısa bir tur ilk adımları gösterir, Dosya menüsünde de üç örnek proje vardır. Soldan bir parça seçin ve yerleştirmek için görünüme tıklayın. Sonra:
 
 | Girdi | |
 | --- | --- |
 | Sağ tuş, orta tuş, tekerlek | Etrafında dön, kaydır, yakınlaştır |
 | <kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>B</kbd> | Seç, taşı, döndür, ölçekle, boya |
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> | Şekil, araç ve komut ara |
 | <kbd>F</kbd> | Seçime odaklan |
 | <kbd>Tab</kbd> | Nokta, kenar ve yüzeyleri düzenle |
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Geri al |

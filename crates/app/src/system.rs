@@ -38,6 +38,18 @@ pub fn language() -> Lang {
     native::language()
 }
 
+/// Date and time where the user is.
+pub struct LocalTime {
+    /// Year, month and day.
+    pub date: [u16; 3],
+    pub hour: u16,
+    pub minute: u16,
+}
+
+pub fn local_time(unix: u64) -> LocalTime {
+    native::local_time(unix)
+}
+
 /// Opens an `https` address in the browser of the user.
 pub fn open_url(url: &str) -> Result<(), String> {
     if !url.starts_with("https://") {
@@ -55,7 +67,7 @@ pub fn edit_text(path: &std::path::Path) -> Result<(), String> {
 
 #[cfg(windows)]
 mod native {
-    use super::MAX_TEXT;
+    use super::{LocalTime, MAX_TEXT};
     use polyonga_core::Lang;
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};
@@ -75,6 +87,8 @@ mod native {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetUserDefaultUILanguage() -> u16;
+        fn FileTimeToSystemTime(time: *const u64, utc: *mut [u16; 8]) -> i32;
+        fn SystemTimeToTzSpecificLocalTime(zone: *const c_void, utc: *const [u16; 8], local: *mut [u16; 8]) -> i32;
         fn GlobalAlloc(flags: u32, bytes: usize) -> Handle;
         fn GlobalFree(memory: Handle) -> Handle;
         fn GlobalLock(memory: Handle) -> *mut c_void;
@@ -178,6 +192,19 @@ mod native {
         if id & 0x3ff == TURKISH { Lang::Tr } else { Lang::En }
     }
 
+    pub fn local_time(unix: u64) -> LocalTime {
+        // Windows counts steps of 100 ns since the year 1601.
+        let time = (unix + 11_644_473_600) * 10_000_000;
+        let (mut utc, mut local) = ([0; 8], [0; 8]);
+        // SAFETY: FILETIME is 8 bytes and SYSTEMTIME eight 16-bit numbers; all pointers are
+        // valid during the calls, and no zone means the current one.
+        let is_known = unsafe {
+            FileTimeToSystemTime(&time, &mut utc) != 0 && SystemTimeToTzSpecificLocalTime(null(), &utc, &mut local) != 0
+        };
+        let [year, month, _, day, hour, minute, ..] = if is_known { local } else { utc };
+        LocalTime { date: [year, month, day], hour, minute }
+    }
+
     pub fn open(url: &str) -> bool {
         let (verb, url) = (wide("open"), wide(url));
         // SAFETY: both texts end with zero and live until the call returns.
@@ -192,7 +219,14 @@ mod native {
 /// Other systems keep copied text inside of the program.
 #[cfg(not(windows))]
 mod native {
+    use super::LocalTime;
     use polyonga_core::Lang;
+
+    /// Without the time zone, which the standard library does not know.
+    pub fn local_time(unix: u64) -> LocalTime {
+        let day = u16::try_from(unix / 86_400).unwrap_or(0);
+        LocalTime { date: [0, 0, day], hour: (unix / 3600 % 24) as u16, minute: (unix / 60 % 60) as u16 }
+    }
 
     pub fn clipboard_number() -> u32 {
         0

@@ -24,6 +24,12 @@ impl Rgb {
         format!("#{r:02x}{g:02x}{b:02x}")
     }
 
+    /// The closest color to one that is measured like light.
+    pub fn from_linear(color: [f32; 3]) -> Self {
+        let srgb = |c: f32| if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
+        Self(color.map(|c| (srgb(c.clamp(0.0, 1.0)) * 255.0).round() as u8))
+    }
+
     pub fn linear(self) -> [f32; 3] {
         self.0.map(|c| {
             let c = c as f32 / 255.0;
@@ -56,6 +62,53 @@ pub struct Swatch {
     pub roughness: f32,
     #[serde(default)]
     pub emissive: f32,
+    /// 1 is solid; below that things behind the surface show through.
+    #[serde(default = "solid", skip_serializing_if = "is_solid")]
+    pub opacity: f32,
+}
+
+fn solid() -> f32 {
+    1.0
+}
+
+fn is_solid(opacity: &f32) -> bool {
+    *opacity >= 1.0
+}
+
+/// Least opacity, so that nothing disappears by accident.
+pub const MIN_OPACITY: f32 = 0.05;
+
+/// Ready-made surfaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Finish {
+    Matte,
+    Metal,
+    Glass,
+    Glow,
+}
+
+impl Finish {
+    pub const ALL: [Self; 4] = [Self::Matte, Self::Metal, Self::Glass, Self::Glow];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Matte => "matte",
+            Self::Metal => "metal",
+            Self::Glass => "glass",
+            Self::Glow => "glow",
+        }
+    }
+
+    /// Metal, roughness, glow and opacity.
+    fn values(self) -> [f32; 4] {
+        match self {
+            Self::Matte => [0.0, default_roughness(), 0.0, 1.0],
+            Self::Metal => [0.9, 0.3, 0.0, 1.0],
+            Self::Glass => [0.0, 0.1, 0.0, 0.35],
+            Self::Glow => [0.0, default_roughness(), 1.0, 1.0],
+        }
+    }
 }
 
 fn default_roughness() -> f32 {
@@ -64,7 +117,22 @@ fn default_roughness() -> f32 {
 
 impl Swatch {
     pub fn new(name: impl Into<String>, color: Rgb) -> Self {
-        Self { name: name.into(), color, metallic: 0.0, roughness: default_roughness(), emissive: 0.0 }
+        let roughness = default_roughness();
+        Self { name: name.into(), color, metallic: 0.0, roughness, emissive: 0.0, opacity: 1.0 }
+    }
+
+    pub fn is_solid(&self) -> bool {
+        is_solid(&self.opacity)
+    }
+
+    /// The ready-made surface with exactly these values.
+    pub fn finish(&self) -> Option<Finish> {
+        let values = [self.metallic, self.roughness, self.emissive, self.opacity];
+        Finish::ALL.into_iter().find(|f| f.values() == values)
+    }
+
+    pub fn set_finish(&mut self, finish: Finish) {
+        [self.metallic, self.roughness, self.emissive, self.opacity] = finish.values();
     }
 
     /// Keeps the values in the range that the renderer and other programs expect.
@@ -72,6 +140,7 @@ impl Swatch {
         self.metallic = self.metallic.clamp(0.0, 1.0);
         self.roughness = self.roughness.clamp(0.0, 1.0);
         self.emissive = self.emissive.clamp(0.0, 4.0);
+        self.opacity = self.opacity.clamp(MIN_OPACITY, 1.0);
     }
 }
 
@@ -122,9 +191,9 @@ impl Palette {
         self.swatches.get(index as usize).unwrap_or(&self.swatches[0])
     }
 
-    /// Index of a swatch with this exact color, added when missing.
+    /// Index of a solid swatch with this exact color, added when missing.
     pub fn find_or_add(&mut self, color: Rgb) -> Result<u16, String> {
-        if let Some(i) = self.swatches.iter().position(|s| s.color == color) {
+        if let Some(i) = self.swatches.iter().position(|s| s.color == color && s.is_solid()) {
             return Ok(i as u16);
         }
         self.push(Swatch::new(color.hex(), color))

@@ -63,8 +63,11 @@ impl Thumbnails {
             instances: &instances,
             palette: &doc.palette,
             backdrop: Backdrop::TRANSPARENT,
+            light: Default::default(),
+            fill: 0.0,
             lines: &[],
             lines_on_top: &[],
+            ghosts: &[],
             pixels_per_point: 1.0,
         };
         renderer.render(&target, &frame);

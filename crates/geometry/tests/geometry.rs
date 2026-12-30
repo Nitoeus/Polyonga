@@ -55,7 +55,7 @@ fn every_modifier_keeps_every_shape_closed() {
 
 #[test]
 fn bevel_cuts_a_cube_into_26_faces() {
-    let mesh = Modifier::Bevel { width: 0.1, rounds: 1 }.apply(cube());
+    let mesh = Modifier::Bevel { width: 0.1, rounds: 1, classic: false }.apply(cube());
     assert_eq!(mesh.faces.len(), 6 + 12 + 8);
     assert_eq!(mesh.positions.len(), 24);
     assert_solid("bevel", &mesh);
@@ -64,8 +64,8 @@ fn bevel_cuts_a_cube_into_26_faces() {
 
 #[test]
 fn oversized_bevel_is_limited() {
-    for rounds in 1..=3 {
-        let mesh = Modifier::Bevel { width: 50.0, rounds }.apply(cube());
+    for (rounds, classic) in [(1, true), (2, true), (3, true), (1, false), (3, false), (8, false)] {
+        let mesh = Modifier::Bevel { width: 50.0, rounds, classic }.apply(cube());
         assert_solid("huge bevel", &mesh);
         assert!(mesh.bounds().size().max_element() < 1.001);
     }
@@ -92,7 +92,7 @@ fn boolean_results_can_be_beveled() {
     cutter.translate(Vec3::Y * -0.5);
     let drilled = boolean(&cube(), &cutter, BooleanOp::Subtract).unwrap();
     assert_solid("drilled", &drilled);
-    let beveled = Modifier::Bevel { width: 0.03, rounds: 1 }.apply(drilled);
+    let beveled = Modifier::Bevel { width: 0.03, rounds: 1, classic: false }.apply(drilled);
     assert_eq!(open_edge_count(&beveled), 0);
     assert!(beveled.volume() > 0.5);
 }
@@ -115,12 +115,17 @@ fn curved_booleans_are_closed() {
 fn mesh_edits_keep_the_cube_closed() {
     let ops = [
         MeshOp::ExtrudeFaces { faces: vec![1, 2], distance: 0.4 },
-        MeshOp::InsetFaces { faces: vec![1], amount: 0.3 },
+        MeshOp::InsetFaces { faces: vec![1], amount: 0.3, together: false },
         MeshOp::SubdivideFaces { faces: vec![0, 3] },
         MeshOp::LoopCut { edge: (0, 4), position: 0.25 },
         MeshOp::MergeVerts { verts: vec![0, 1] },
         MeshOp::PaintFaces { faces: vec![0], swatch: 3 },
-        MeshOp::TransformVerts { verts: vec![4, 5, 6, 7], scale: Vec3::splat(0.5), rotation: Vec3::Y * 20.0 },
+        MeshOp::TransformVerts {
+            verts: vec![4, 5, 6, 7],
+            scale: Vec3::splat(0.5),
+            rotation: Vec3::Y * 20.0,
+            radius: 0.0,
+        },
     ];
     for op in ops {
         let result = op.apply(&cube()).unwrap();
@@ -134,7 +139,7 @@ fn mesh_edits_keep_the_cube_closed() {
 #[test]
 fn bad_indices_are_reported() {
     assert!(MeshOp::DeleteFaces { faces: vec![99] }.apply(&cube()).is_err());
-    assert!(MeshOp::MoveVerts { verts: vec![99], offset: Vec3::X }.apply(&cube()).is_err());
+    assert!(MeshOp::MoveVerts { verts: vec![99], offset: Vec3::X, radius: 0.0 }.apply(&cube()).is_err());
     assert!(MeshOp::LoopCut { edge: (0, 6), position: 0.5 }.apply(&cube()).is_err());
 }
 

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// Larger models would make editing too slow.
-const MAX_FACES: usize = 200_000;
+pub(crate) const MAX_FACES: usize = 200_000;
 
 pub fn load(path: &Path) -> Result<Document, String> {
     // Names in old files are not always UTF-8, and only the numbers have to be right.
@@ -44,6 +44,7 @@ pub fn parse_materials(text: &str) -> HashMap<String, Swatch> {
             ("Kd", [r, g, b, ..]) => swatch.color = Rgb([r, g, b].map(|c| (c * 255.0).round() as u8)),
             ("Pm", [metallic, ..]) => swatch.metallic = *metallic,
             ("Pr", [roughness, ..]) => swatch.roughness = *roughness,
+            ("d", [opacity, ..]) => swatch.opacity = *opacity,
             _ => {}
         }
         swatch.limit();
@@ -174,7 +175,7 @@ impl Builder<'_> {
         let bounds = mesh.bounds();
         let origin = bounds.center().with_y(bounds.min.y);
         mesh.translate(-origin);
-        let mut object = Object::new(self.name.clone(), Some(Shape::Mesh(mesh)));
+        let mut object = Object::new(self.name.clone(), Some(Shape::Mesh(mesh.into())));
         object.transform.position = origin;
         // The material goes on in the next object, so its slot stays.
         object.colors.clone_from(&self.colors);
@@ -187,10 +188,11 @@ fn adopt(palette: &mut Palette, swatch: &Swatch) -> u16 {
     if let Some(i) = palette.swatches.iter().position(|s| s.color == swatch.color) {
         return i as u16;
     }
-    palette.push(swatch.clone()).unwrap_or_else(|_| {
-        let distance =
-            |s: &Swatch| (0..3).map(|i| i32::from(s.color.0[i].abs_diff(swatch.color.0[i])).pow(2)).sum::<i32>();
-        let closest = palette.swatches.iter().enumerate().min_by_key(|(_, s)| distance(s));
-        closest.map_or(0, |(i, _)| i as u16)
-    })
+    palette.push(swatch.clone()).unwrap_or_else(|_| closest(palette, swatch))
+}
+
+pub(crate) fn closest(palette: &Palette, swatch: &Swatch) -> u16 {
+    let distance = |s: &Swatch| (0..3).map(|i| i32::from(s.color.0[i].abs_diff(swatch.color.0[i])).pow(2)).sum::<i32>();
+    let closest = palette.swatches.iter().enumerate().min_by_key(|(_, s)| distance(s));
+    closest.map_or(0, |(i, _)| i as u16)
 }

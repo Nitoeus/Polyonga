@@ -1,9 +1,12 @@
 use super::section::heading;
+use crate::actions::Action;
 use crate::editor::Editor;
 use crate::i18n::I18n;
 use crate::icons::Icon;
-use crate::widgets::{inset, number, row, small_icon_button, vector};
-use eframe::egui::{self, Ui};
+use crate::theme::Theme;
+use crate::widgets::{check, inset, number, row, slider, small_icon_button, tabs, vector, wide_button};
+use eframe::egui::{self, RichText, Ui};
+use polyonga_core::geometry::bevel::MAX_ROUNDS;
 use polyonga_core::geometry::{Axis, BooleanOp, Modifier};
 use polyonga_core::{Object, ObjectModifier, Session};
 
@@ -35,6 +38,13 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
         return;
     }
     let count = object.modifiers.len();
+    if count > 0 && wide_button(ui, i18n.t("action.apply_modifiers")).clicked() {
+        ed.act(Action::ApplyModifiers);
+    }
+    // Only the last one that simplifies knows its numbers.
+    let is_last = |m: &ObjectModifier| matches!(m, ObjectModifier::Geometry(Modifier::Decimate { .. }));
+    let last = object.modifiers.iter().rposition(is_last);
+    let reduced = last.and_then(|_| ed.evaluator.object(session.doc(), object.id).reduced);
     let mut change = None;
     let mut release = None;
     for (i, modifier) in object.modifiers.iter_mut().enumerate() {
@@ -61,7 +71,14 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
                     });
                 });
                 match modifier {
-                    ObjectModifier::Geometry(m) => fields(ui, i18n, m),
+                    ObjectModifier::Geometry(m) => {
+                        fields(ui, i18n, &theme, m);
+                        if let Some((before, after)) = reduced.filter(|_| last == Some(i)) {
+                            let (before, after) = (i18n.number(before), i18n.number(after));
+                            let text = format!("{before} → {after} {}", i18n.t("check.triangles"));
+                            ui.label(RichText::new(text).small().weak());
+                        }
+                    }
                     ObjectModifier::Boolean(b) => {
                         let operand = b.operand;
                         let name = session.doc().get(operand).map(|o| o.name.clone()).unwrap_or_default();
@@ -70,6 +87,11 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
                                 ui.selectable_value(&mut b.op, op, i18n.sub("boolean", op.kind()));
                             }
                         });
+                        number(ui, i18n.t("boolean.blend"), &mut b.blend, 0.005, 0.0..=100.0);
+                        if b.blend > 0.0 {
+                            number(ui, i18n.t("param.detail"), &mut b.detail, 0.001, 0.0..=100.0);
+                            ui.label(RichText::new(i18n.t("boolean.auto_detail")).small().weak());
+                        }
                         if ui.link(name).on_hover_text(i18n.t("boolean.select")).clicked() {
                             session.selection = vec![operand];
                         }
@@ -106,12 +128,18 @@ fn axes(ui: &mut Ui, i18n: I18n, axis: &mut Axis) {
     });
 }
 
-fn fields(ui: &mut Ui, i18n: I18n, modifier: &mut Modifier) {
+fn fields(ui: &mut Ui, i18n: I18n, theme: &Theme, modifier: &mut Modifier) {
     let t = |name: &str| i18n.sub("param", name);
     match modifier {
-        Modifier::Bevel { width, rounds } => {
+        Modifier::Bevel { width, rounds, classic } => {
             number(ui, t("width"), width, 0.002, 0.0..=10.0);
-            number(ui, t("rounds"), rounds, 0.05, 1..=3);
+            slider(ui, t("rounds"), rounds, 1..=if *classic { 3 } else { MAX_ROUNDS });
+            if *classic {
+                ui.label(RichText::new(i18n.t("modifier.classic")).small().weak());
+                if wide_button(ui, i18n.t("modifier.upgrade")).clicked() {
+                    *classic = false;
+                }
+            }
         }
         Modifier::Mirror { axis, offset } => {
             axes(ui, i18n, axis);
@@ -127,7 +155,7 @@ fn fields(ui: &mut Ui, i18n: I18n, modifier: &mut Modifier) {
             number(ui, t("radius"), radius, 0.01, 0.0..=100.0);
         }
         Modifier::Taper { amount } => {
-            number(ui, t("amount"), amount, 0.01, 0.0..=5.0);
+            slider(ui, t("amount"), amount, 0.0..=5.0);
         }
         Modifier::Twist { angle } | Modifier::Bend { angle } => {
             number(ui, t("angle"), angle, 0.5, -720.0..=720.0);
@@ -136,8 +164,19 @@ fn fields(ui: &mut Ui, i18n: I18n, modifier: &mut Modifier) {
             number(ui, t("amount"), amount, 0.002, 0.0..=10.0);
             number(ui, t("seed"), seed, 0.1, 0..=9999);
         }
-        Modifier::Subdivide { levels } => {
-            number(ui, t("levels"), levels, 0.02, 1..=4);
+        Modifier::Subdivide { levels, smooth, crease } => {
+            tabs(ui, theme, smooth, &[(false, i18n.t("look.flat")), (true, i18n.t("look.smooth"))]);
+            slider(ui, t("levels"), levels, 1..=4);
+            if *smooth {
+                slider(ui, t("crease"), crease, 0.0..=180.0);
+            }
+        }
+        Modifier::Decimate { ratio, keep_colors } => {
+            let mut percent = *ratio * 100.0;
+            if slider(ui, t("left"), &mut percent, 1.0..=100.0) {
+                *ratio = percent / 100.0;
+            }
+            check(ui, theme, keep_colors, t("keep_colors"));
         }
     }
 }

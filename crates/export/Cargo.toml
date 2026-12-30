@@ -16,4 +16,5 @@ polyonga-core.workspace = true
 polyonga-geometry.workspace = true
 glam.workspace = true
 png.workspace = true
+serde.workspace = true
 serde_json.workspace = true

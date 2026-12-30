@@ -7,11 +7,12 @@ use eframe::egui::{
     self, Align2, Color32, Id, LayerId, Order, Rect, Role, ScrollArea, Sense, TextEdit, TextStyle, Ui, WidgetInfo,
     pos2, vec2,
 };
-use polyonga_core::{Document, Object, ObjectId, Session};
-use std::collections::HashSet;
+use polyonga_core::{Object, ObjectId, Session};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 const ROW: f32 = 26.0;
+const SPACE: f32 = 2.0;
 
 /// Interface state, kept in egui's memory because nothing else needs it.
 #[derive(Clone, Default)]
@@ -31,8 +32,31 @@ enum Change {
     Reparent(ObjectId, Option<ObjectId>),
 }
 
+/// Objects by what holds them, in the order of the project.
+type Children<'a> = HashMap<Option<ObjectId>, Vec<&'a Arc<Object>>>;
+
+/// A line of the list.
+struct Row<'a> {
+    object: &'a Object,
+    depth: usize,
+    is_parent: bool,
+}
+
+/// The lines of everything that is not folded away.
+fn rows<'a>(children: &Children<'a>, open: &HashSet<ObjectId>) -> Vec<Row<'a>> {
+    let below = |id: Option<ObjectId>| children.get(&id).into_iter().flatten().rev().copied();
+    let mut out = Vec::new();
+    let mut waiting: Vec<_> = below(None).map(|object| (object, 0)).collect();
+    while let Some((object, depth)) = waiting.pop() {
+        out.push(Row { object, depth, is_parent: children.contains_key(&Some(object.id)) });
+        if open.contains(&object.id) {
+            waiting.extend(below(Some(object.id)).map(|child| (child, depth + 1)));
+        }
+    }
+    out
+}
+
 struct Tree<'a> {
-    doc: &'a Document,
     selection: &'a [ObjectId],
     i18n: I18n,
     theme: Theme,
@@ -45,8 +69,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     let state = ui.data(|d| d.get_temp::<State>(memory)).unwrap_or_default();
     let doc = session.doc().clone();
     let selection = session.selection.clone();
-    let mut tree =
-        Tree { doc: &doc, selection: &selection, i18n: ed.i18n(), theme: ed.theme(), state, changes: Vec::new() };
+    let mut tree = Tree { selection: &selection, i18n: ed.i18n(), theme: ed.theme(), state, changes: Vec::new() };
     // Something newly selected in the 3D view has to be visible here, too.
     let is_new = |id: &&ObjectId| !tree.state.seen.contains(id);
     let parents = selection.iter().filter(is_new).filter_map(|&id| doc.get(id)?.parent);
@@ -64,11 +87,21 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
         ui.weak(ed.i18n().t("scene.empty"));
         return;
     }
-    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for object in doc.children(None) {
-            tree.row(ui, object, 0);
+    let mut children = Children::new();
+    for object in doc.objects() {
+        children.entry(object.parent).or_default().push(object);
+    }
+    let rows = rows(&children, &tree.state.open);
+    ScrollArea::vertical().auto_shrink(false).show_viewport(ui, |ui, seen| {
+        ui.spacing_mut().item_spacing.y = SPACE;
+        // Projects can have thousands of objects, so only the lines in sight are made.
+        let line = |y: f32| ((y / (ROW + SPACE)).max(0.0) as usize).min(rows.len());
+        let (first, last) = (line(seen.min.y), line(seen.max.y + ROW + SPACE));
+        ui.add_space(first as f32 * (ROW + SPACE));
+        for row in &rows[first..last] {
+            tree.row(ui, row);
         }
+        ui.add_space((rows.len() - last) as f32 * (ROW + SPACE));
         // Dropping on the empty space below moves an object out of its group.
         let rest = ui.allocate_response(ui.available_size().max(vec2(10.0, ROW * 2.0)), Sense::click());
         if let Some(dragged) = rest.dnd_release_payload::<ObjectId>() {
@@ -101,26 +134,27 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
 }
 
 impl Tree<'_> {
-    fn row(&mut self, ui: &mut Ui, object: &Object, depth: usize) {
+    fn row(&mut self, ui: &mut Ui, row: &Row) {
+        let &Row { object, depth, is_parent } = row;
         let id = object.id;
-        let width = ui.available_width();
-        let (rect, response) = ui.allocate_exact_size(vec2(width, ROW), Sense::click_and_drag());
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), ROW));
+        // Scrolling must not change who a line belongs to.
+        let response = ui.interact(rect, ui.scope_id().with(("line", id)), Sense::click_and_drag());
         response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &object.name));
         let selected = self.selection.contains(&id);
         let theme = self.theme;
         let target = response.dnd_hover_payload::<ObjectId>().is_some_and(|p| *p != id);
         let fill = match (selected, response.hovered() || target) {
-            (true, _) => theme.accent.gamma_multiply(0.3),
+            (true, _) => theme.tint,
             (false, true) => theme.raised,
             (false, false) => Color32::TRANSPARENT,
         };
         ui.painter().rect_filled(rect, 5.0, fill);
 
-        let children: Vec<Arc<Object>> = self.doc.children(Some(id)).cloned().collect();
         let mut x = rect.left() + 4.0 + depth as f32 * 14.0;
         let cell = |x: f32, size: f32| Rect::from_min_size(pos2(x, rect.center().y - size / 2.0), vec2(size, size));
         let is_open = self.state.open.contains(&id);
-        if !children.is_empty() {
+        if is_parent {
             let arrow = ui.interact(cell(x, 16.0), response.id.with("arrow"), Sense::click());
             let icon = if is_open { Icon::Down } else { Icon::Plus };
             icon.paint_centered(ui.painter(), arrow.rect, 11.0, theme.weak);
@@ -166,18 +200,13 @@ impl Tree<'_> {
                 theme.text,
             );
         }
-        if is_open {
-            for child in &children {
-                self.row(ui, child, depth + 1);
-            }
-        }
     }
 
     fn name(&mut self, ui: &mut Ui, object: &Object, rect: Rect, selected: bool) {
         if let Some((id, text)) = &mut self.state.renaming
             && *id == object.id
         {
-            let response = ui.put(rect, TextEdit::singleline(text));
+            let response = ui.put(rect, TextEdit::singleline(text).id(Id::unique(("rename", *id))));
             name(ui, &response, self.i18n.t("prop.name"));
             if response.lost_focus() {
                 let text = text.trim().to_owned();

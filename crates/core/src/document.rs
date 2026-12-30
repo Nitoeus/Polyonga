@@ -1,8 +1,8 @@
-use crate::eval::Evaluated;
 use crate::object::{BooleanRef, Object, ObjectId, ObjectModifier, Transform};
 use crate::palette::Palette;
+use crate::texture::Picture;
 use glam::Mat4;
-use polyonga_geometry::{BooleanOp, MeshOp, Shape};
+use polyonga_geometry::{BooleanOp, Shape};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -10,18 +10,36 @@ use std::sync::Arc;
 type Result<T = ()> = std::result::Result<T, String>;
 
 /// A whole project. Objects are shared, so cloning a document for undo is cheap.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Document {
     pub name: String,
     #[serde(default)]
     pub palette: Palette,
     pub(crate) objects: Vec<Arc<Object>>,
-    next_id: u32,
+    pub(crate) next_id: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) images: Vec<Arc<Picture>>,
+}
+
+impl PartialEq for Document {
+    fn eq(&self, other: &Self) -> bool {
+        // Shared objects are equal without a look at their meshes.
+        let same = |(a, b): (&Arc<Object>, &Arc<Object>)| Arc::ptr_eq(a, b) || a == b;
+        let same_image = |(a, b): (&Arc<Picture>, &Arc<Picture>)| Arc::ptr_eq(a, b) || a == b;
+        self.next_id == other.next_id
+            && self.name == other.name
+            && self.palette == other.palette
+            && self.objects.len() == other.objects.len()
+            && self.objects.iter().zip(&other.objects).all(same)
+            && self.images.len() == other.images.len()
+            && self.images.iter().zip(&other.images).all(same_image)
+    }
 }
 
 impl Default for Document {
     fn default() -> Self {
-        Self { name: "untitled".into(), palette: Palette::default(), objects: Vec::new(), next_id: 1 }
+        let name = "untitled".into();
+        Self { name, palette: Palette::default(), objects: Vec::new(), next_id: 1, images: Vec::new() }
     }
 }
 
@@ -35,7 +53,14 @@ impl Document {
     }
 
     pub fn get(&self, id: ObjectId) -> Option<&Arc<Object>> {
-        self.objects.iter().find(|o| o.id == id)
+        self.place(id).map(|i| &self.objects[i])
+    }
+
+    /// Place of an object in the list. New objects come last with a higher number, so the
+    /// list is nearly always sorted; only files from elsewhere may have another order.
+    fn place(&self, id: ObjectId) -> Option<usize> {
+        let quick = self.objects.binary_search_by_key(&id, |o| o.id).ok();
+        quick.or_else(|| self.objects.iter().position(|o| o.id == id))
     }
 
     pub fn require(&self, id: ObjectId) -> Result<&Arc<Object>> {
@@ -43,64 +68,13 @@ impl Document {
     }
 
     pub fn get_mut(&mut self, id: ObjectId) -> Result<&mut Object> {
-        let object =
-            self.objects.iter_mut().find(|o| o.id == id).ok_or_else(|| format!("object {} does not exist", id.0))?;
-        Ok(Arc::make_mut(object))
-    }
-
-    pub fn children(&self, parent: Option<ObjectId>) -> impl Iterator<Item = &Arc<Object>> {
-        self.objects.iter().filter(move |o| o.parent == parent)
-    }
-
-    /// The object and everything below it, parents first.
-    pub fn subtree(&self, id: ObjectId) -> Vec<ObjectId> {
-        let mut out = vec![id];
-        let mut i = 0;
-        while i < out.len() {
-            out.extend(self.children(Some(out[i])).map(|o| o.id));
-            i += 1;
-        }
-        out
-    }
-
-    fn ancestors(&self, id: ObjectId) -> impl Iterator<Item = &Arc<Object>> {
-        std::iter::successors(self.get(id), |o| o.parent.and_then(|p| self.get(p))).skip(1)
-    }
-
-    /// Topmost group above an object, or the object itself.
-    pub fn root_of(&self, id: ObjectId) -> ObjectId {
-        self.ancestors(id).last().map_or(id, |o| o.id)
-    }
-
-    pub fn is_shown(&self, id: ObjectId) -> bool {
-        self.get(id).is_some_and(|o| o.visible) && self.ancestors(id).all(|o| o.visible)
-    }
-
-    pub fn is_locked(&self, id: ObjectId) -> bool {
-        self.get(id).is_some_and(|o| o.locked) || self.ancestors(id).any(|o| o.locked)
-    }
-
-    pub fn world_matrix(&self, id: ObjectId) -> Mat4 {
-        let own = self.get(id).map_or(Mat4::IDENTITY, |o| o.transform.matrix());
-        self.ancestors(id).fold(own, |m, o| o.transform.matrix() * m)
-    }
-
-    fn parent_matrix(&self, parent: Option<ObjectId>) -> Mat4 {
-        parent.map_or(Mat4::IDENTITY, |p| self.world_matrix(p))
+        let place = self.place(id).ok_or_else(|| format!("object {} does not exist", id.0))?;
+        Ok(Arc::make_mut(&mut self.objects[place]))
     }
 
     /// Objects used as the second part of a boolean, mapped to their target.
     pub fn operands(&self) -> HashMap<ObjectId, ObjectId> {
         self.objects.iter().flat_map(|o| o.boolean_operands().map(|c| (c, o.id))).collect()
-    }
-
-    /// Drops ids whose parent is also in the list, so edits do not apply twice.
-    pub fn top_level(&self, ids: &[ObjectId]) -> Vec<ObjectId> {
-        let set: HashSet<_> = ids.iter().copied().collect();
-        ids.iter()
-            .copied()
-            .filter(|&id| self.get(id).is_some() && !self.ancestors(id).any(|o| set.contains(&o.id)))
-            .collect()
     }
 
     pub fn add(&mut self, mut object: Object) -> Result<ObjectId> {
@@ -161,9 +135,11 @@ impl Document {
             }
         }
         let world = self.world_matrix(id);
+        let rig = self.rig_of(id).map(|r| r.0);
         // Leaving the target ends a boolean.
         self.drop_modifiers(|operand| operand == id);
         self.get_mut(id)?.parent = parent;
+        self.leave_rig(id, rig)?;
         self.set_world_matrix(id, world)
     }
 
@@ -212,44 +188,23 @@ impl Document {
         Ok(())
     }
 
-    /// Turns a parametric object into a plain mesh. Boolean operands are removed.
-    /// Objects that already are plain meshes stay as they are.
-    pub fn make_editable(&mut self, id: ObjectId, evaluated: &Evaluated) -> Result {
-        let object = self.require(id)?;
-        if object.is_group() {
-            return Err("a group has no mesh; pick one of its shapes".into());
+    /// Makes the seam of a boolean soft, or sharp again with a `blend` of 0.
+    pub fn soften(&mut self, target: ObjectId, operand: ObjectId, blend: f32, detail: f32) -> Result {
+        if ![blend, detail].iter().all(|v| v.is_finite() && *v >= 0.0) {
+            return Err("blend and detail have to be positive numbers".into());
         }
-        if matches!(object.shape, Some(Shape::Mesh(_))) && object.modifiers.is_empty() && !object.centered {
-            return Ok(());
-        }
-        let operands: Vec<_> = object.boolean_operands().collect();
-        self.delete(&operands)?;
-        let (mesh, colors) = evaluated.compact();
-        let object = self.get_mut(id)?;
-        object.shape = Some(Shape::Mesh(mesh));
-        object.colors = colors;
-        object.modifiers.clear();
-        object.centered = false;
+        let modifiers = self.get_mut(target)?.modifiers.iter_mut();
+        let found = modifiers.filter_map(|m| if let ObjectModifier::Boolean(b) = m { Some(b) } else { None });
+        let boolean = found.into_iter().find(|b| b.operand == operand).ok_or("these shapes are not combined")?;
+        (boolean.blend, boolean.detail) = (blend, detail);
         Ok(())
-    }
-
-    /// Edits a plain mesh and returns the faces and vertices to select next.
-    pub fn edit_mesh(&mut self, id: ObjectId, op: &MeshOp) -> Result<(Vec<usize>, Vec<u32>)> {
-        let swatches = self.palette.swatches.len();
-        if matches!(op, MeshOp::PaintFaces { swatch, .. } if *swatch as usize >= swatches) {
-            return Err(format!("the palette has only {swatches} colors"));
-        }
-        let Some(Shape::Mesh(mesh)) = &mut self.get_mut(id)?.shape else {
-            return Err("the object has to be turned into a mesh first".into());
-        };
-        let result = op.apply(mesh)?;
-        *mesh = result.mesh;
-        Ok((result.faces, result.verts))
     }
 
     /// Checks references after loading a file.
     pub fn validate(&mut self) -> Result {
         self.palette.validate()?;
+        self.validate_textures()?;
+        self.validate_rigs()?;
         let colors = self.palette.swatches.len();
         let mut seen = HashSet::new();
         let mut next_id = self.next_id.max(1);
@@ -259,8 +214,14 @@ impl Document {
                 let known = |s: u16| Ok(if usize::from(s) < colors { s } else { 0 });
                 Arc::make_mut(object).map_swatches(known)?;
             }
+            if object.source.as_ref().is_some_and(|s| matches!(s.shape, Shape::Mesh(_))) {
+                Arc::make_mut(object).source = None;
+            }
             if !seen.insert(object.id) {
                 return Err(format!("object id {} is used twice", object.id.0));
+            }
+            if !(0.0..=180.0).contains(&object.smooth) {
+                return Err(format!("object '{}' has an invalid smooth angle", object.name));
             }
             if !object.transform.is_usable() {
                 return Err(format!("object '{}' has an invalid transform", object.name));

@@ -49,13 +49,22 @@ pub fn unique_edges(mesh: &Mesh) -> Vec<(u32, u32)> {
 /// Edges worth drawing: open edges and edges where the surface bends more than `min_angle` radians.
 pub fn feature_edges(mesh: &Mesh, min_angle: f32) -> Vec<(u32, u32)> {
     let normals: Vec<_> = (0..mesh.faces.len()).map(|f| mesh.face_normal(f)).collect();
-    let map = EdgeMap::new(mesh);
     let limit = min_angle.cos();
-    unique_edges(mesh)
-        .into_iter()
-        .filter(|&(a, b)| match (map.face(a, b), map.face(b, a)) {
-            (Some(f), Some(g)) => normals[f].dot(normals[g]) < limit,
+    // Sorting brings both sides of an edge together, much faster than looking them up.
+    let side = |(f, (a, b)): (usize, (u32, u32))| ((a.min(b), a.max(b)), a > b, f as u32);
+    let faces = mesh.faces.iter().enumerate();
+    let mut sides: Vec<_> = faces.flat_map(|(f, face)| face.edges().map(move |edge| side((f, edge)))).collect();
+    sides.sort_unstable();
+    let is_shown = |sides: &&[((u32, u32), bool, u32)]| {
+        let edge = sides[0].0;
+        // The first face counts where several have the same edge.
+        let back = sides.iter().find(|(_, is_back, _)| *is_back || edge.0 == edge.1);
+        match (sides[0].1, back) {
+            (false, Some(back)) => {
+                normals[sides[0].2 as usize].dot(normals[back.2 as usize]) < limit || mesh.sharp.contains(&edge)
+            }
             _ => true,
-        })
-        .collect()
+        }
+    };
+    sides.chunk_by(|a, b| a.0 == b.0).filter(is_shown).map(|sides| sides[0].0).collect()
 }

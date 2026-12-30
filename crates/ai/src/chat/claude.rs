@@ -33,9 +33,10 @@ fn request() -> MessageCreateParams {
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
     for def in definitions().into_iter().filter(|d| !d.uses_files) {
-        match BetaToolInputSchema::try_from(def.input) {
+        let (description, input) = def.announced();
+        match BetaToolInputSchema::try_from(input) {
             Ok(schema) => {
-                let tool = BetaTool::new(def.name, schema).description(def.description).eager_input_streaming(true);
+                let tool = BetaTool::new(def.name, schema).description(description).eager_input_streaming(true);
                 params = params.add_tool(tool);
             }
             Err(e) => log::write(format!("tool {} has an invalid schema: {e}", def.name)),

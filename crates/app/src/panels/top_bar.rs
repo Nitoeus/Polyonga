@@ -1,52 +1,54 @@
+use super::menus;
 use crate::actions::Action;
+use crate::commands::{Command, SEARCH};
 use crate::dialogs::Dialog;
 use crate::dialogs::ai::{AiDialog, AiTab};
 use crate::editor::Editor;
 use crate::icons::Icon;
 use crate::logo;
-use crate::shortcuts;
-use crate::theme::bold;
+use crate::theme::{RADIUS, bold};
 use crate::updater::Updater;
-use crate::widgets::{accent_button, icon_button, icon_chip};
+use crate::widgets::{accent_button, icon_button, icon_chip, tabs};
+use crate::workspace::Workspace;
 use eframe::egui::{
-    Align, Align2, Button, Color32, KeyboardShortcut, Layout, RichText, Ui, containers::menu::MenuButton,
+    Align, Button, Color32, FontId, Layout, Rect, RichText, Role, Sense, Ui, WidgetInfo, containers::menu::MenuButton,
+    pos2, vec2,
 };
-use polyonga_core::geometry::Axis;
-use polyonga_core::{Lang, Session};
-use polyonga_export::Format;
-use polyonga_render::Projection;
+use polyonga_core::{Document, Lang, Session};
 
-fn item(ui: &mut Ui, ed: &mut Editor, key: &str, shortcut: Option<&KeyboardShortcut>, enabled: bool, action: Action) {
-    let mut button = Button::new(ed.i18n().t(key));
-    if let Some(shortcut) = shortcut {
-        button = button.shortcut_text(RichText::new(ui.ctx().format_shortcut(shortcut)).weak());
-    }
-    if ui.add_enabled(enabled, button).clicked() {
-        ed.act(action);
-        ui.close();
-    }
-}
+/// Width of the switch between the workspaces, also in a small window.
+const SWITCH: [f32; 2] = [300.0, 236.0];
 
 pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, updater: &mut Updater) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     let bar = ui.max_rect();
-    if bar.width() > 1000.0 {
-        ui.painter().text(bar.center(), Align2::CENTER_CENTER, title(ed, session), bold(13.5), theme.weak);
-    }
+    let is_narrow = bar.width() < 1000.0;
     ui.horizontal_centered(|ui| {
         logo::show(ui, 26.0);
-        ui.label(RichText::new("Polyonga").font(bold(15.0)));
-        ui.add_space(6.0);
-        ui.scope(|ui| {
-            ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-            menus(ui, ed, session);
-        });
+        if !is_narrow {
+            ui.label(RichText::new("Polyonga").font(bold(15.0)));
+            ui.add_space(6.0);
+        }
+        menus::show(ui, ed, session, is_narrow);
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for id in ["action.undo", "action.redo"] {
+            let command = Command::get(id);
+            ui.add_enabled_ui(command.needs.missing(ed, session).is_none(), |ui| {
+                if icon_button(ui, &theme, command.icon, i18n.t(id), false).clicked() {
+                    ed.act((command.action)(ed, session));
+                }
+            });
+        }
+        ui.spacing_mut().item_spacing.x = 6.0;
+        workspaces(ui, ed, session, bar, is_narrow);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let has_model = !session.doc().is_empty();
             ui.add_enabled_ui(has_model, |ui| {
                 let button = accent_button(&theme, i18n.t("action.export"));
-                MenuButton::from_button(button).ui(ui, |ui| exports(ui, ed, session));
+                MenuButton::from_button(button).ui(ui, |ui| menus::exports(ui, ed, session));
             });
+            ui.add_space(4.0);
+            search(ui, ed);
             ui.add_space(4.0);
             programs(ui, ed);
             ui.add_space(4.0);
@@ -55,23 +57,65 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, updater: &mut Updat
             }
             let other = if ed.settings.lang == Lang::Tr { ("EN", Lang::En) } else { ("TR", Lang::Tr) };
             let language = Button::new(RichText::new(other.0).color(theme.weak)).fill(Color32::TRANSPARENT);
-            if ui.add(language).on_hover_text(i18n.t("settings.language")).clicked() {
+            // The settings have it as well, for windows without room to spare.
+            if bar.width() >= 900.0 && ui.add(language).on_hover_text(i18n.t("settings.language")).clicked() {
                 ed.settings.lang = other.1;
-            }
-            ui.add_space(4.0);
-            for (icon, key, enabled, action) in [
-                (Icon::Redo, "action.redo", session.can_redo(), Action::Redo),
-                (Icon::Undo, "action.undo", session.can_undo(), Action::Undo),
-            ] {
-                ui.add_enabled_ui(enabled, |ui| {
-                    if icon_button(ui, &theme, icon, i18n.t(key), false).clicked() {
-                        ed.act(action);
-                    }
-                });
             }
             updater.badge(ui, ed, session);
         });
     });
+}
+
+/// Switch in the middle of the bar, with the project name between it and the menus.
+fn workspaces(ui: &mut Ui, ed: &mut Editor, session: &Session, bar: Rect, is_narrow: bool) {
+    let (i18n, theme) = (ed.i18n(), ed.theme());
+    let start = ui.cursor().left();
+    let width = SWITCH[usize::from(is_narrow)];
+    let left = (bar.center().x - width / 2.0).max(start + 4.0);
+    let space = Rect::from_min_max(pos2(start + 8.0, bar.top()), pos2(left - 16.0, bar.bottom()));
+    if space.width() > 60.0 {
+        let galley = ui.painter().layout_no_wrap(title(ed, session), bold(13.0), theme.weak);
+        let place = pos2(space.left(), space.center().y - galley.size().y / 2.0);
+        ui.painter().with_clip_rect(space).galley(place, galley, theme.weak);
+    }
+    ui.add_space(left - start);
+    let mut current = ed.workspace;
+    let names = Workspace::ALL.map(|w| (w, i18n.t(w.name())));
+    ui.allocate_ui_with_layout(vec2(width, 28.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width - 6.0);
+        tabs(ui, &theme, &mut current, &names);
+    });
+    if current != ed.workspace {
+        ed.act(Action::Enter(current));
+    }
+}
+
+/// Looks like a field and opens the command search.
+fn search(ui: &mut Ui, ed: &mut Editor) {
+    let (i18n, theme) = (ed.i18n(), ed.theme());
+    let name = i18n.t("action.search");
+    let keys = ui.ctx().format_shortcut(&SEARCH);
+    let clicked = if ui.ctx().content_rect().width() < 1200.0 {
+        icon_button(ui, &theme, Icon::Search, &format!("{name} ({keys})"), false).clicked()
+    } else {
+        let layout = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(13.0), theme.weak);
+        let (text, keys) = (layout(name), layout(&keys));
+        let width = text.size().x + keys.size().x + 56.0;
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+        let fill = if response.hovered() { theme.hover } else { theme.field };
+        ui.painter().rect_filled(rect, RADIUS, fill);
+        let square = Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), vec2(15.0, 15.0));
+        Icon::Search.paint_centered(ui.painter(), square, 14.0, theme.weak);
+        let y = rect.center().y - text.size().y / 2.0;
+        let end = pos2(rect.right() - 10.0 - keys.size().x, y);
+        ui.painter().galley(pos2(rect.left() + 29.0, y), text, theme.weak);
+        ui.painter().galley(end, keys, theme.weak);
+        response.clicked()
+    };
+    if clicked {
+        ed.act(Action::Search);
+    }
 }
 
 /// Shows whether an AI program is connected and opens the list of them.
@@ -84,7 +128,7 @@ fn programs(ui: &mut Ui, ed: &mut Editor) {
         names => i18n.t("settings.connected_many").replace("{count}", &names.len().to_string()),
     };
     let color = if is_connected { theme.good } else { theme.weak };
-    let is_narrow = ui.ctx().content_rect().width() < 1200.0;
+    let is_narrow = ui.ctx().content_rect().width() < 1500.0;
     let button = if is_narrow {
         icon_button(ui, &theme, Icon::Plug, &label, false)
     } else {
@@ -95,99 +139,16 @@ fn programs(ui: &mut Ui, ed: &mut Editor) {
     }
 }
 
-fn exports(ui: &mut Ui, ed: &mut Editor, session: &Session) {
-    let any = !session.selection.is_empty();
-    let formats = |ui: &mut Ui, ed: &mut Editor, selected: bool| {
-        for format in Format::ALL {
-            let key = format!("export.{}", format.extension());
-            item(ui, ed, &key, None, true, Action::Export(format, selected));
-        }
-    };
-    formats(ui, ed, false);
-    ui.add_enabled_ui(any, |ui| {
-        ui.menu_button(ed.i18n().t("export.selected"), |ui| formats(ui, ed, true));
-    });
-    ui.add_space(6.0);
-    item(ui, ed, "action.picture", None, true, Action::Picture);
+/// Name of the file, or of an example that was not saved yet.
+pub fn name(ed: &Editor, session: &Session) -> String {
+    match session.path.as_deref().and_then(|p| p.file_stem()) {
+        Some(stem) => stem.to_string_lossy().into_owned(),
+        None if session.doc().name == Document::default().name => ed.i18n().t("file.untitled").into(),
+        None => session.doc().name.clone(),
+    }
 }
 
 pub fn title(ed: &Editor, session: &Session) -> String {
-    let name = session.path.as_deref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned());
-    let name = name.unwrap_or_else(|| ed.i18n().t("file.untitled").into());
+    let name = name(ed, session);
     if session.is_dirty() { format!("{name} •") } else { name }
-}
-
-fn menus(ui: &mut Ui, ed: &mut Editor, session: &Session) {
-    let i18n = ed.i18n();
-    let any = !session.selection.is_empty();
-    let has_model = !session.doc().is_empty();
-    ui.menu_button(i18n.t("menu.file"), |ui| {
-        item(ui, ed, "action.new", Some(&shortcuts::NEW), true, Action::New);
-        item(ui, ed, "action.open", Some(&shortcuts::OPEN), true, Action::Open);
-        let recent = ed.settings.recent.clone();
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
-            ui.menu_button(i18n.t("action.recent"), |ui| {
-                for path in recent {
-                    let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                    if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
-                        ed.act(Action::OpenPath(path));
-                        ui.close();
-                    }
-                }
-            });
-        });
-        item(ui, ed, "action.save", Some(&shortcuts::SAVE), true, Action::Save);
-        item(ui, ed, "action.save_as", Some(&shortcuts::SAVE_AS), true, Action::SaveAs);
-        ui.add_space(6.0);
-        item(ui, ed, "action.import_model", None, true, Action::ImportModel);
-        item(ui, ed, "action.import_kit", None, true, Action::ImportKit);
-        ui.add_space(6.0);
-        item(ui, ed, "action.quit", None, true, Action::Quit);
-    });
-    ui.menu_button(i18n.t("menu.edit"), |ui| {
-        item(ui, ed, "action.undo", Some(&shortcuts::UNDO), session.can_undo(), Action::Undo);
-        item(ui, ed, "action.redo", Some(&shortcuts::REDO), session.can_redo(), Action::Redo);
-        ui.add_space(6.0);
-        let can_paste = !ed.clipboard.is_empty();
-        item(ui, ed, "action.cut", Some(&shortcuts::CUT), any, Action::Cut);
-        item(ui, ed, "action.copy", Some(&shortcuts::COPY), any, Action::Copy);
-        item(ui, ed, "action.paste", Some(&shortcuts::PASTE), can_paste, Action::Paste(ed.clipboard.clone()));
-        item(ui, ed, "action.duplicate", Some(&shortcuts::DUPLICATE), any, Action::Duplicate);
-        item(ui, ed, "action.delete", Some(&shortcuts::DELETE), any, Action::Delete);
-        item(ui, ed, "action.select_all", Some(&shortcuts::SELECT_ALL), has_model, Action::SelectAll);
-        ui.add_space(6.0);
-        item(ui, ed, "action.group", Some(&shortcuts::GROUP), any, Action::Group);
-        item(ui, ed, "action.ungroup", Some(&shortcuts::UNGROUP), any, Action::Ungroup);
-        item(ui, ed, "action.drop", None, any, Action::DropToGround);
-        ui.menu_button(i18n.t("action.flip"), |ui| {
-            for (key, axis) in [("axis.x", Axis::X), ("axis.y", Axis::Y), ("axis.z", Axis::Z)] {
-                item(ui, ed, key, None, any, Action::Flip(axis));
-            }
-        });
-        ui.add_space(6.0);
-        item(ui, ed, "action.edit_mesh", Some(&shortcuts::EDIT_MESH), any, Action::ToggleMeshEdit);
-        item(ui, ed, "action.save_part", None, any, Action::SavePart);
-    });
-    ui.menu_button(i18n.t("menu.view"), |ui| {
-        item(ui, ed, "view.frame", Some(&shortcuts::FRAME), true, Action::Frame);
-        ui.add_space(6.0);
-        for (key, shortcut, yaw, pitch) in [
-            ("view.front", Some(&shortcuts::FRONT), 0.0, 0.0),
-            ("view.back", None, 180.0, 0.0),
-            ("view.left", None, -90.0, 0.0),
-            ("view.right", Some(&shortcuts::RIGHT), 90.0, 0.0),
-            ("view.top", Some(&shortcuts::TOP), 0.0, 89.0),
-            ("view.corner", None, 37.0, 26.0),
-        ] {
-            item(ui, ed, key, shortcut, true, Action::Look(yaw, pitch));
-        }
-        ui.add_space(6.0);
-        let mut flat = ed.camera.projection == Projection::Orthographic;
-        if ui.checkbox(&mut flat, i18n.t("view.orthographic")).changed() {
-            ed.act(Action::ToggleProjection);
-        }
-        ui.checkbox(&mut ed.settings.dark, i18n.t("view.dark"));
-        ui.add_space(6.0);
-        item(ui, ed, "action.help", None, true, Action::Help);
-    });
 }

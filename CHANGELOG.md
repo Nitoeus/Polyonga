@@ -1,5 +1,39 @@
 # Changelog · Sürüm geçmişi
 
+## Polyonga 1.3.0
+
+### English
+
+- **Tidier window:** fixed settings on the right, tools with names, sliders, all standard colors in sight, and one menu; the workspaces Model, Color, Skeleton and Animation show only what each needs
+- **Modeling:** bridge, fill, merge, knife, soft selection, sculpting, smooth surfaces, snapping, symmetry, align and measure; modifiers keep working while you edit points
+- **Better bevels:** even, clean corners with up to 8 rounds; older projects look the same as before
+- **Color:** glass, lighting presets, PNG textures, painting directly on the model, and baking colors into one texture
+- **Skeletons:** fitted to people and animals, with automatic or painted weights and saved poses
+- **Animation:** a timeline with clips and keys, and ready movements for people: idle, walk, run and jump
+- **Games:** GLB files with skeletons, clips, simpler versions for far away and collision shapes, with presets for Unity, Unreal and Godot; GLB models can be added to a project
+- **First steps:** a short tour, three example projects, and a search for every command with Ctrl + K
+- **AI:** 33 tools, among them painting, skeletons and animation; numbers out of range get a clear answer
+- **Speed and safety:** faster with large projects, undo without a step limit, and several copies of unsaved work
+
+Projects of older versions still open. Older versions cannot open projects saved with 1.3.0.
+
+### Türkçe
+
+- **Daha düzenli pencere:** sağda sabit ayarlar, adları yazan araçlar, kaydırıcılar, hepsi görünen standart renkler ve tek menü; Model, Renk, İskelet ve Animasyon alanları yalnızca gerekeni gösterir
+- **Modelleme:** köprü, doldurma, birleştirme, bıçak, yumuşak seçim, heykel, pürüzsüz yüzeyler, yapışma, simetri, hizalama ve ölçme; noktaları düzenlerken değiştiriciler çalışmaya devam eder
+- **Daha iyi kenar yumuşatma:** 8 kademeye kadar eşit ve temiz köşeler; eski projeler eskisi gibi görünür
+- **Renk:** cam, hazır ışıklar, PNG dokular, doğrudan modelin üstüne boyama ve renkleri tek dokuya pişirme
+- **İskelet:** insanlara ve hayvanlara oturan iskelet, otomatik veya boyanan ağırlıklar ve kayıtlı pozlar
+- **Animasyon:** klipli ve anahtarlı zaman çizelgesi, insanlar için hazır hareketler: bekleme, yürüme, koşma ve zıplama
+- **Oyunlar:** iskelet, klip, uzak için sade sürümler ve çarpışma şekilleri içeren GLB dosyaları; Unity, Unreal ve Godot için hazır ayarlar; projeye GLB modeli ekleme
+- **İlk adımlar:** kısa bir tur, üç örnek proje ve Ctrl + K ile bütün komutlarda arama
+- **Yapay zeka:** boyama, iskelet ve animasyon dahil 33 araç; sınır dışı sayılara açık bir cevap
+- **Hız ve güvenlik:** büyük projelerde daha hızlı, sınırsız geri alma ve kaydedilmemiş işin birden çok kopyası
+
+Eski sürümlerin projeleri açılır. 1.3.0 ile kaydedilen projeler eski sürümlerde açılmaz.
+
+`Setup`: installer / kurulum · `Portable`: no installation / kurulumsuz · `SHA256SUMS.txt`: checksums / doğrulama değerleri
+
 ## Polyonga 1.2.0
 
 ### English

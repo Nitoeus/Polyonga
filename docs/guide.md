@@ -2,18 +2,34 @@
 
 **English** · [Türkçe](guide.tr.md) · [Back to the README](../README.md)
 
+## First steps
+
+At the first start, a **tour** of five steps shows how to look around, add a part, move it, color it and export it. Each step ends by itself once you did it. **Skip tour** closes it, and **Take the tour** in the View menu brings it back.
+
+Three **examples** wait in an empty project and in the File menu. They open as new projects, so you can change everything in them.
+
+| Example | Shows |
+|---|---|
+| Village | A scene of ready-made parts |
+| Lantern | Shapes, modifiers, a cut-out, glass and light |
+| Walking person | A skeleton with three movements, in the workspace **Animation** |
+
 ## The window
 
-- **Left:** parts, shapes, the objects of the scene, and the AI assistant. The buttons at the edge switch between them.
+- **Left:** the tabs **Add**, **Scene** and **AI**. **Add** holds the shapes and all parts, sorted into groups, with one search for everything.
 - **Middle:** the 3D view, with the tools above and the colors below.
-- **Right:** the settings of what is selected. The panel appears with a selection; its groups fold, and the button next to the name hides it.
-- **Above the selection:** duplicate, drop to ground, focus and delete.
+- **Right:** the settings of what is selected. The panel keeps its place, so it never covers the model. Its groups fold; **Advanced** holds what only a few models need, such as the scale. The button next to the name hides the panel.
+- **Top:** the **Menu** with File, Edit and View, undo and redo, and the switch between the workspaces **Model**, **Color**, **Skeleton** and **Animation**. It changes the panels and the tools; the model and the view stay as they are.
+- **Above the selection:** duplicate, drop to ground, focus and delete. Duplicate and delete are next to the name in the panel as well.
+- **Bottom line:** what the mouse does right now, and how many objects there are and are selected.
 
 View, **Controls** lists the mouse and all keys.
 
 | Key | |
 |---|---|
 | Q W E R B | Select, move, rotate, scale, paint |
+| M | Measure |
+| Ctrl + K | Search |
 | F | Focus on the selection |
 | 1, 3, 7 | Front, right and top view |
 | 5 | Perspective on or off |
@@ -24,58 +40,253 @@ View, **Controls** lists the mouse and all keys.
 | Delete | Delete |
 | Esc | Leave the current mode, or select nothing |
 
+**Search** in the top bar finds shapes, modifiers, parts, palettes and commands by their English or Turkish names and by similar words. Arrows choose, Enter runs. What cannot run yet tells what is missing.
+
 ## Building
 
 Click a part or a shape on the left, then click where it should go. It rests on whatever is below the pointer. R turns it, Shift + click places several, Esc cancels.
 
-Drag an object to slide it over the ground, or drag the arrows, rings and handles of the tool. Moves snap to the grid; hold Ctrl to switch that off for a moment. The size of the steps is next to the magnet button and in the settings.
+Drag an object to slide it over the ground, or drag the arrows, rings and handles of the tool. Moves snap to the grid; hold Ctrl to switch that off for a moment.
+
+The menu next to the **magnet button** sets the size of the steps and what else to snap to: **points**, **edges** and **surfaces**. While you drag, an orange ring marks the target below the pointer. An object held near a corner lands with that corner on the target, otherwise with the middle of its bottom; on a surface it stands on top.
 
 A click selects the whole group, a double click reaches the object inside. Shift + click and dragging a box select several.
+
+**Align** in the panel on the right appears when several things are selected. It lines them up at one side or the middle, and **Spread** makes the gaps between them equal. It works on objects and on points.
+
+**Size** in the panel shows the real size in meters; type another one to change it. The **measure tool (M)** shows the distance between two clicked places, and the angle after a third click. Esc clears it. Measurements are not saved.
 
 ## Shapes
 
 Every shape keeps its settings, such as the number of sides of a cylinder. **Draw a shape** opens a drawing area: click to add points, drag to move them, right-click to remove them. The outline is then pulled out or turned around an axis.
 
+**Look** makes a shape flat or smooth. Smooth shapes look round without more triangles; edges that bend more than the angle below stay sharp. Pictures, GLB and OBJ keep the look; STL has none. The rounded box starts smooth, everything else flat.
+
 **Modifiers** change a shape without losing its settings and work from top to bottom:
 
 | Modifier | |
 |---|---|
-| Bevel | Cuts sharp edges or rounds them |
+| Bevel | Cuts sharp edges or rounds them, in up to 8 steps |
 | Mirror | Adds a mirrored copy |
 | Repeat, Repeat in a circle | Adds copies in a row or around an axis |
 | Taper, Twist, Bend | Deform from bottom to top |
 | Irregular | Moves points a little for a hand-made look |
-| Subdivide | Splits every face |
+| Subdivide | Splits every face. **Smooth** also rounds the shape; edges above the angle stay sharp |
+| Simplify | Keeps only a part of the triangles and tells how many are left. Color borders can stay where they are |
 
-To **combine shapes**, select the one that should change first, then the others, and choose join, cut out or overlap only on the right. The others move below the first one in the scene and can still be changed.
+Projects from version 1.2 and older keep their bevels as they were. **Use the new method** below such a bevel gives it even strips.
+
+To **combine shapes**, select the one that should change first, then the others, and choose join, cut out or overlap only on the right. The others move below the first one in the scene and can still be changed. With a **blend** above 0 the shapes flow into each other over that length; sharp edges become a little rounder then, and the shapes have to be closed.
 
 ## Free editing
 
-Tab turns a shape into a free mesh. Its settings and modifiers become fixed then; Undo brings them back. Choose points, edges or faces with 1, 2 and 3, and use the tools on the right. X extrudes faces, I insets them. The amount of the last step can still be changed below the tools. A loop cut needs one selected edge.
+Tab makes the points, edges and faces of a shape editable. Its modifiers and cut-out shapes keep working on top of what you change. **Back to shape** brings the settings of the shape back and drops the edits; **Apply all** makes the result of the modifiers part of the mesh.
+
+Choose points, edges or faces with 1, 2 and 3. The panel on the right then shows the tools for them. After a tool, drag the ball in the view to change the amount, or type it below the tools; for a bevel, the mouse wheel over the ball changes the rounds.
+
+| Tool | |
+|---|---|
+| Extrude (X), inset (I) | Pull faces out or shrink them, each alone or together. Open edges can be extruded too |
+| Bevel (V) | Rounds edges or the border of faces; on points it cuts the corner |
+| Loop cut | Cuts all around, starting at one edge |
+| Knife (K) | Click from one side of a face to another, across as many faces as you like. Enter cuts, Delete takes the last point back, Esc cancels. Only the faces you see are cut |
+| Connect (J) | Splits a face between two of its points |
+| Bridge | Joins two rows of open edges, or makes a tunnel between two faces |
+| Fill hole | Closes the holes at the selected edges, or all of them |
+| Keep sharp | Marked edges stay sharp on smooth objects, also in GLB. A second click takes the mark away |
+| Select loop (L) | Adds the edges that continue the selected one |
+| Soft selection (O) | Nearby points move along, less the farther away they are |
+| Symmetry X, Y, Z | Repeats every change on the other side of the dashed line, except the knife. Red points have no counterpart and stay as they are |
+| Copy one half to the other | Makes both sides equal again. The half with the selection stays |
+
+The white dot in the middle of the arrows moves points freely, for example onto another point.
+
+## Sculpting
+
+**Sculpt** at the bottom of the panel shapes an object with brushes. The settings of the shape and its modifiers become part of the mesh; undo brings them back. Every stroke is one undo step.
+
+| Brush | |
+|---|---|
+| Inflate | Pushes the surface out, or in with Ctrl |
+| Flatten | Levels bumps |
+| Smooth out | Relaxes the surface. Shift does this with every brush |
+| Pinch | Pulls the surface together for creases, or apart with Ctrl |
+| Grab | Pulls a part of the surface along with the mouse |
+
+The ring shows the size of the brush, and symmetry repeats it on the other side. Brushes only move points and never add any, so a shape with few faces first needs **Make the surface even**. It covers a closed shape with faces of the chosen size; sharp edges become a little rounder.
+
+## Model check
+
+The panel on the right tells whether the selected model has holes, flipped faces, faces without area or edges with more than two faces. Game engines and 3D printers have trouble with those. **Show** marks them in the view, and **Repair** fixes everything except edges with too many faces. A shape whose problem comes from its settings or modifiers becomes a free model then.
 
 ## Colors
 
-The colors below the view belong to the project. A click colors the selection. With the paint tool, a click or a drag colors what is below the pointer, and Alt + click picks a color up. The pen changes a color everywhere it is used; metal, roughness and glow are part of it. The palette button replaces all standard colors at once.
+The Color workspace shows all colors and the ready-made palettes on the left, and the settings of the selected color on the right. Paint and pick a color are its tools. Colors can also be used while modeling:
+
+The colors below the view belong to the project. When there are more than fit, an arrow shows the rest. A click colors the selection; in a group, double-click the piece to color first. With the paint tool, a click or a drag colors what is below the pointer, and Alt + click picks a color up. The pen changes a color everywhere it is used; metal, roughness and glow are part of it. The palette button replaces all standard colors at once.
+
+**Matte, Metal, Glass** and **Glowing** are ready-made surfaces for the selected color; **Opacity** and the sliders below change them further. A surface belongs to its color, so every object with that color changes too. Where several see-through surfaces of one object lie behind each other, only the nearest outer and inner ones are sure to look right.
+
+**Daylight, Studio, Sunset** and **Night** above the view, or in the menu View, change the lighting of the view and of pictures. Exported models do not contain it.
+
+### UVs and textures
+
+A picture needs to know which place of the surface gets which place of the picture. Polyonga works this out by itself: select one or more shapes, open **UV and texture** on the right and press **Unwrap automatically**. The view then shows the surface laid flat next to the model; **Model** above the view hides it.
+
+- Green pieces keep their form, red ones are stretched. A smaller **Cut above °** makes more pieces with less stretching. Pieces never overlap, except where a single face crosses itself.
+- **Checker** shows how even the surface is. **Choose a PNG…** puts a picture on it; dropping a `.png` file on the window does the same. Pictures can have up to 4096 pixels on each side.
+- **Repeat** tiles the picture. Where it is see-through, the color of the shape shows.
+- The UVs follow the shape and its modifiers. A picture that was painted for one layout moves when the shape changes a lot.
+- Pieces cannot be moved by hand yet.
+
+### Painting
+
+Select one shape and press **Paint on the model** under **UV and texture**. The shape is unwrapped if needed and gets a picture of 1024 × 1024 pixels. Every stroke is one undo step.
+
+| Tool | |
+|---|---|
+| Brush | Paints with the chosen color |
+| Fill | Colors the clicked piece of the surface; Shift colors the whole shape |
+| Smooth | Blurs the paint |
+| Erase | Brings the color of the shape back |
+
+- Alt picks up the color below the pointer, a click in the palette takes that one. The right mouse button turns the view, and symmetry repeats strokes on the other side.
+- A picture you chose yourself is copied first, so the original stays as it was.
+- Paint stays in its place when points move, for example while sculpting. When the shape gets other faces, the paint moves to the closest places and Polyonga says so. Undoing that change brings the exact paint back. Large changes can smear it.
+- Projects with paint do not open in older versions.
+
+### Baking
+
+**Bake into one picture…** under **UV and texture** makes one new object out of the selection, with all colors, textures and paint in a single picture. This suits game engines. The originals are only hidden, and one undo brings everything back.
+
+- **Size of the picture**: 512, 1024 or 2048 pixels. The panel estimates how many pixels a meter gets; bake fewer objects at once for finer pictures.
+- **Shadows in corners** darken places where surfaces are close to each other. *Strength* sets how dark they are, *Distance* how far they reach.
+- It works in the background. **Cancel** or Esc stops it; if the project changes meanwhile, it has to start again.
+- Metal, roughness, glow and glass stay properties of the faces, so a GLB file can still have several materials.
+- The new object does not follow later changes to the originals. Lines between two colors can look slightly softer.
+- Projects with a baked object do not open in older versions.
+
+## Skeleton and poses
+
+In the **Skeleton** workspace a model gets bones, so that it can be posed. The model should look toward the front view (1).
+
+1. Select the model, choose **Person**, **Four legs** or **Chain**, and press **Fit skeleton**. Several selected objects become one group.
+2. Under **Joints**, drag the dots to where the joints are. *Symmetry* moves the other side along. A dot goes to the middle of the shape below it; with Ctrl it keeps its depth.
+3. Under **Pose**, drag a dot or turn the rings of a bone. A hand or a foot takes the whole arm or leg along. *Mirror the pose* repeats it on the other side.
+4. Under **Weights**, paint how much each bone moves the surface, where a joint bends badly.
+
+- **Add bone** continues the selected bone, for example for a tail or an ear. **Copy to the other side** repeats one side on the other.
+- The points of the model find their bones on their own, at most four each. For stiff things such as armor or the parts of a robot, click the part and choose **One bone** under **Binding**.
+- A part needs points where it should bend. When an elbow or a knee gets flat, add a loop cut there.
+- Templates are made for common bodies. Correct the dots of unusual ones by hand, or start with a chain.
+- Pictures, OBJ and STL show the pose. GLB files contain the bones and the model at rest; see **Export** for the choice.
+- While you edit, sculpt or paint a part, the model stands without its pose. **Reset pose** takes it back for good.
+- Projects with a skeleton do not open in older versions.
+
+### Painting weights
+
+Click a bone in the list or on the model. The brighter a place, the more this bone moves it.
+
+- **Add** gives the bone more, **Remove** gives it less, and **Smooth** evens out all bones, which helps at sharp folds. While you drag, Ctrl does the opposite and Shift smooths. Alt and a click pick the bone below the pointer.
+- *Symmetry* paints the other side with the bone there.
+- You can paint in a pose. The model bends again when you release the button.
+- Weights belong to the points of a part. Large faces give coarse results; subdivide them first.
+- A painted part no longer follows moved joints or new bones until you paint them in. **Automatic weights** starts over for the whole model, **Automatic** under **Binding** for one part.
+
+### Saved poses
+
+Under **Pose**, type a name and press **Save pose**. Without a name the pose gets a number, and a known name replaces the pose.
+
+- Click a pose to take it again. The small buttons take it mirrored or delete it. To rename a pose, take it, type another name and press **Rename**.
+- **Swap left and right** mirrors the current pose.
+- Poses belong to one skeleton in one project. They cannot be moved to another model yet.
+
+## Animation
+
+In the **Animation** workspace the bones of a model move. It needs a skeleton first.
+
+1. Press **New clip** on the left. It is one second long, and its first frame holds the current pose.
+2. Click a later frame on the timeline below the view, and pose the model there. The pose becomes a key.
+3. Press Space to play.
+
+For a person there are **Ready movements**: **Idle**, **Walk**, **Run** and **Jump**. They fit the size of the model and become normal clips, so every key can be changed.
+
+| Key | |
+|---|---|
+| Space | Play or stop |
+| Left, Right | One frame back or forward |
+| Down, Up | Last or next key |
+| Home, End | First or last frame |
+| K | Add a key |
+| Ctrl + C, V | Copy the selected keys, paste them at the current frame |
+| Delete | Delete the selected keys |
+
+- **Timeline:** every bone with keys has a line, and **All** stands for all of them. Drag keys to move them, drag a box to select several, and hold Ctrl or Shift to add more. Ctrl and the wheel zoom.
+- **Way to the next key** on the right sets how the selected keys go on: smooth, even, speeding up, slowing down, or holding still.
+- **Repeats** joins the end to the start: the last frame is the first one again. The line below tells whether the clip jumps there and which bone does. **Join the end to the start** removes the keys at the end that cause it.
+- **Mirror the clip** swaps left and right in all keys.
+- The button with two squares above the timeline shows the poses before and after the current frame, the earlier one in orange and the later one in blue. They hide while the clip plays.
+- **Saved poses** below the clips become keys when you click them.
+- The round button above the timeline decides whether poses become keys at once. Without it, press K to keep a pose; it is lost when the frame changes.
+- Keys fit other models whose bones have the same names.
+- Playing does not change the project and adds nothing to undo.
+- GLB files contain all clips. Pictures show the pose of the **Skeleton** workspace.
+- Feet are not held to the ground. Pose them again where they slide. Ready movements stay in place, so the game has to move the model forward.
+- Projects with clips do not open in older versions.
 
 ## Parts of your own
 
-Select something and choose Edit, **Save as part**. A part belongs to a kit with the name you give. Kits are single JSON files in `%APPDATA%\polyonga\kits`, so they can be shared; File, **Import part kit** adds one.
+Select something and choose Edit, **Save as part**. A part belongs to a kit with the name you give. Kits are single JSON files in `%APPDATA%\polyonga\kits`, so they can be shared; File, **Import part kit** adds one. Parts keep their colors, but not metal, glass, textures or skeletons.
 
 ## Files
 
-- **Projects** end in `.polyonga`. They are JSON text and contain everything except your own kits.
-- **Add a model** puts the objects of an `.obj` file or of another project into the open one. Colors come from the `.mtl` file next to it; textures are ignored. The limit is 200,000 faces.
-- **Drag files into the window** to open projects, add models or import kits.
+- **Projects** end in `.polyonga`. They contain everything except your own kits. Projects are JSON text; those with pictures are binary files with the same text inside.
+- **Add a model** puts the objects of a `.glb` or `.obj` file or of another project into the open one. The limit is 200,000 faces. For OBJ, colors come from the `.mtl` file next to it; textures are ignored.
+- **Drag files into the window** to open projects, add models, import kits or put a `.png` picture on the selection.
 - **Copy and paste** also works between two windows.
 
 | Export | |
 |---|---|
-| GLB | Best for Unity, Unreal Engine, Godot and Blender; with colors, metal and glow |
-| OBJ | For older programs; the colors are in an `.mtl` file next to it |
+| GLB | Best for Unity, Unreal Engine, Godot and Blender; with colors, metal, glow, opacity, UVs, textures, skeletons and clips |
+| OBJ | For older programs; the colors are in an `.mtl` file next to it, without textures |
 | STL | For 3D printing, without colors. One meter in Polyonga is 1000 mm, so scale it in the slicer |
 | Picture or sprites | PNG with a transparent background, from 1, 4, 8 or 16 directions side by side |
+| Turntable | Animated PNG of the turning model with 24 pictures per second. Browsers play it; some programs only show the first picture |
 
-Every 45 seconds, unsaved work is copied to a recovery file. After a crash, Polyonga offers it at the next start.
+### Adding GLB files
+
+Shapes, groups, colors, PNG textures with their places, skeletons, weights and clips come along. A message names what was left out.
+
+- **JPEG textures** are left out. Save the picture as PNG and put it on the object; it lands in the right place.
+- Pictures for bumps, metal and glow, colors of single points, changes of the form (shape keys) and movements without a skeleton are left out.
+- An object with several pictures becomes several objects, one for each picture.
+- Faces with four corners come back when they are flat; everything else stays in triangles.
+- Objects that are smooth everywhere, also around sharp corners, can look slightly different.
+- Clips have many keys, because bones of other programs are measured at every frame.
+- Compressed files (Draco, meshopt) and `.gltf` files with separate parts cannot be read. Save them as one plain `.glb`.
+- **FBX** files cannot be read. Open them in Blender and export them as glTF Binary (`.glb`).
+
+### The GLB window
+
+Choose the program at the top. Unity, Unreal and Godot come with settings of their own, and you can change everything below. The preview shows all that ends up in the files.
+
+| Setting | |
+|---|---|
+| Merge into one mesh | Everything becomes one mesh, and the colors stay as its materials. Each model with a skeleton becomes a mesh of its own |
+| Skeleton and clips | Shown for models with a skeleton. On: bones, weights and all clips, with the model at rest. Off: only the model, in its current pose |
+| Only the selection | Shown when something is selected |
+| Origin | Zero point of the file: that of the project, the middle of the bottom, or the center of the model |
+| Scale | Files are in meters, and engines know that, so it usually stays at 1 |
+| Far away | Additional files for a look from far away: `name_LOD1.glb`, `name_LOD2.glb`… Each has half of the triangles of the one before. Models with few triangles visibly lose their shape, so look at the preview |
+| Collision | Simple invisible shapes: a box, or a hull around the model. A hull closes dents and doorways, so one shape per part is better for a merged model. Models with a skeleton get none, because games move those with a capsule |
+
+- **Unity** needs the glTFast package for GLB. It does not know collision shapes: give the objects with `collision` in their name a **Mesh Collider**. Put the files for far away into a **LOD Group**. glTFast repeats every clip; for one that plays once, such as a jump, duplicate the clip and switch off **Loop Time** in the copy.
+- **Unreal** knows collision shapes by the names `UCX_` and `UBX_` (version 5.4 and later).
+- **Godot** knows collision shapes by the name `-convcolonly`, repeats clips that end in `-loop`, and makes its own versions for far away.
+
+Every 45 seconds, unsaved work is copied to a recovery file; your own file is never touched. After a crash, Polyonga offers the newest copy and older ones, from about 5 and 15 minutes before. A recovered project still knows its file.
+
+Projects saved with this version do not open in version 1.2 or older.
 
 ## Modeling with AI
 
@@ -89,7 +300,9 @@ For any other program that supports local MCP servers, press **Copy MCP entry** 
 
 Then ask for a model, for example "build a low poly wooden house in Polyonga". Changes appear in the open window and can be undone like your own. Without an open window, the AI works on a project in memory and saves it to a file.
 
-These programs can also open, save and export files. The AI has to ask before it replaces a file or gives up unsaved changes, but this is a rule for the AI and not a lock. The setting **Let AI programs edit the open project** turns the connection to the window off.
+The AI looks at its work in a picture that shows the model from four sides. When it uses a number that cannot work, such as a cylinder with 500 sides, it is told the range and nothing changes.
+
+These programs can also open, save and export files, save parts to your own kits and add part kits. The AI has to ask before it replaces a file or gives up unsaved changes, but this is a rule for the AI and not a lock. The setting **Let AI programs edit the open project** turns the connection to the window off.
 
 ### The assistant in the window
 
@@ -123,6 +336,12 @@ Claude uses Claude Opus 5.6, for which Anthropic keeps the data for 30 days. If 
 | `%APPDATA%\polyonga\polyonga.log` | Technical details of errors, useful for a bug report |
 
 Uninstalling leaves this folder in place. `POLYONGA_DATA_DIR` sets another one.
+
+## Large projects
+
+A project can have a million triangles and more; one object can have up to 200,000 faces. Many small objects are as quick as a few big ones. When very many edges are selected together, the objects show a box instead of their edges.
+
+For games, fewer triangles are usually better anyway: the modifier **Simplify** and **Far away** in the GLB window reduce them.
 
 ## Problems
 

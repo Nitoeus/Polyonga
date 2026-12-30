@@ -29,9 +29,29 @@ impl I18n {
         )
     }
 
+    /// Text that only some things have.
+    pub fn find(self, key: &str) -> Option<&'static str> {
+        let table = if self.0 == Lang::Tr { &*TR } else { &*EN };
+        table.get(key).map(String::as_str)
+    }
+
     /// Text for `prefix.name`.
     pub fn sub(self, prefix: &str, name: &str) -> &'static str {
         self.t(&format!("{prefix}.{name}"))
+    }
+
+    /// Large number with a sign between the thousands.
+    pub fn number(self, n: usize) -> String {
+        let sign = if self.0 == Lang::Tr { '.' } else { ',' };
+        let digits = n.to_string();
+        let mut out = String::new();
+        for (i, digit) in digits.chars().enumerate() {
+            if i > 0 && (digits.len() - i).is_multiple_of(3) {
+                out.push(sign);
+            }
+            out.push(digit);
+        }
+        out
     }
 
     pub fn has(key: &str) -> bool {

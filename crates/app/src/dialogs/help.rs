@@ -17,10 +17,12 @@ pub fn show(ui: &mut Ui, ed: &mut Editor) -> bool {
         ("help.free", "help.free_key"),
     ];
     let keys = [
+        ("action.search", "Ctrl K"),
         ("help.tools", "Q W E R B"),
         ("view.frame", "F"),
         ("action.edit_mesh", "Tab"),
         ("help.elements", "1 2 3"),
+        ("action.measure", "M"),
         ("mesh.extrude", "X"),
         ("mesh.inset", "I"),
         ("help.turn_part", "R"),

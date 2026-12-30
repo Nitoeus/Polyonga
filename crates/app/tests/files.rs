@@ -5,12 +5,14 @@ mod common;
 use common::*;
 use eframe::egui::Key;
 use eframe::egui::Modifiers;
+use egui_kittest::kittest::Queryable;
 use polyonga::dialogs::{Dialog, Next};
 use polyonga::files;
 use polyonga::picture::PictureDialog;
 use polyonga::recovery::Recovery;
 use polyonga_core::Object;
 use polyonga_core::geometry::Shape;
+use polyonga_export::{Engine, Options};
 
 fn add(ui: &mut Ui, name: &str) {
     let object = Object::new(name, Some(Shape::all().remove(0)));
@@ -53,7 +55,7 @@ fn receives_dropped_files() {
     files::save(&mut ui.state_mut().editor, &shared, &project, None).unwrap();
     assert_eq!(ui.state().editor.settings.recent[0], project);
     let model = data_dir().join("dropped.obj");
-    polyonga_export::export(shared.lock().doc(), None, &model).unwrap();
+    polyonga_export::export(shared.lock().doc(), None, &model, Default::default()).unwrap();
     let receive = |ui: &mut Ui, path: &std::path::Path| {
         files::receive(&mut ui.state_mut().editor, &mut shared.lock(), path.to_owned());
         ui.run();
@@ -95,6 +97,42 @@ fn recovers_lost_work() {
 }
 
 #[test]
+fn exports_for_game_engines() {
+    let mut ui = open();
+    add(&mut ui, "one");
+    add(&mut ui, "two");
+    let shared = ui.state().shared.clone();
+    let first = shared.lock().doc().objects()[0].id;
+    shared.lock().selection = vec![first];
+    ui.run();
+    click(&mut ui, "Export");
+    click(&mut ui, "GLB for game engines…");
+    assert!(matches!(ui.state().editor.dialog, Some(Dialog::Model(_))));
+    click(&mut ui, "Unity");
+    let options = ui.state().editor.settings.export;
+    assert_eq!(options, Options::preset(Engine::Unity));
+    ui.get_by_label("Collision shapes: 2");
+    click(&mut ui, "LOD1");
+    click(&mut ui, "LOD2");
+    click(&mut ui, "One collision shape per part");
+    ui.get_by_label("Collision shapes: 1");
+    click(&mut ui, "Only the selection");
+    click(&mut ui, "Hull");
+
+    let path = data_dir().join("game.glb");
+    let dialog = ui.state_mut().editor.dialog.take();
+    let Some(Dialog::Model(dialog)) = dialog else { panic!("the window is open") };
+    let package = dialog.package().unwrap();
+    std::fs::write(data_dir().join("game_LOD2.glb"), "mine").unwrap();
+    let editor = &mut ui.state_mut().editor;
+    assert!(files::save_model(editor, package, &path).unwrap_err().contains("game_LOD2.glb"));
+    assert!(!path.exists(), "nothing is written over a file that nobody was asked about");
+    std::fs::remove_file(data_dir().join("game_LOD2.glb")).unwrap();
+    files::save_model(editor, package, &path).unwrap();
+    assert!(path.exists() && data_dir().join("game_LOD2.glb").exists());
+}
+
+#[test]
 fn renders_sprites() {
     let mut ui = open();
     let shared = ui.state().shared.clone();
@@ -103,7 +141,7 @@ fn renders_sprites() {
         kits.iter().find(|k| k.id == "nature").unwrap().parts[0].clone()
     };
     shared.lock().edit(|doc| doc.add_part(&tree, glam::Vec3::ZERO, polyonga_core::Lang::En)).unwrap();
-    let mut picture = PictureDialog::new(ui.state().editor.camera);
+    let mut picture = PictureDialog::new(ui.state().editor.camera, Default::default());
     picture.set_directions(8, 128);
     let session = shared.lock();
     let png = ui.state_mut().picture(&picture, &session).unwrap();

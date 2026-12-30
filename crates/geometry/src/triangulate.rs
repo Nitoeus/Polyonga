@@ -3,18 +3,44 @@ use glam::{Vec2, Vec3};
 
 /// Splits a face loop into triangles by ear clipping. Handles concave loops.
 pub fn triangulate(mesh: &Mesh, verts: &[u32]) -> Vec<[u32; 3]> {
-    match verts.len() {
-        0..=2 => return Vec::new(),
-        3 => return vec![[verts[0], verts[1], verts[2]]],
-        _ => {}
+    let mut out = Vec::with_capacity(verts.len().saturating_sub(2));
+    each_triangle(mesh, verts, |triangle| out.push(triangle));
+    out
+}
+
+/// The same without a list, for work on whole meshes.
+pub fn each_triangle(mesh: &Mesh, verts: &[u32], mut found: impl FnMut([u32; 3])) {
+    if let &[a, b, c] = verts {
+        return found([a, b, c]);
+    }
+    if verts.len() < 3 {
+        return;
     }
     let normal = mesh.area_vector(verts);
-    let points: Vec<Vec2> = verts.iter().map(|&v| project(mesh.positions[v as usize], normal)).collect();
-    triangulate_2d(&points).into_iter().map(|t| t.map(|i| verts[i])).collect()
+    let place = |v: u32| project(mesh.positions[v as usize], normal);
+    if let &[a, b, c, d] = verts
+        && let Some(triangles) = split_quad([a, b, c, d].map(place))
+    {
+        return triangles.into_iter().for_each(|t| found(t.map(|i| verts[i])));
+    }
+    let points: Vec<Vec2> = verts.iter().map(|&v| place(v)).collect();
+    triangulate_2d(&points).into_iter().for_each(|t| found(t.map(|i| verts[i])));
+}
+
+/// What [`triangulate_2d`] makes of four points, much faster. `None` for the rare ones that
+/// need more care.
+pub fn split_quad(points: [Vec2; 4]) -> Option<[[usize; 3]; 2]> {
+    let ears = [[3, 0, 1], [0, 1, 2], [1, 2, 3], [2, 3, 0]];
+    let rests = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]];
+    let shape = |t: [usize; 3]| quality(t.map(|i| points[i]));
+    let good = (0..4).filter(|&i| is_ear(&points, &[0, 1, 2, 3], ears[i])).map(|i| (i, shape(ears[i])));
+    let (i, _) = good.max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let triangles = [ears[i], rests[i]];
+    triangles.iter().all(|&t| shape(t) >= FLAT).then_some(triangles)
 }
 
 /// Drops the dominant axis of `normal` so that the loop stays counter-clockwise.
-fn project(p: Vec3, normal: Vec3) -> Vec2 {
+pub(crate) fn project(p: Vec3, normal: Vec3) -> Vec2 {
     let a = normal.abs();
     if a.x >= a.y && a.x >= a.z {
         if normal.x >= 0.0 { Vec2::new(p.y, p.z) } else { Vec2::new(p.z, p.y) }
@@ -29,6 +55,45 @@ fn project(p: Vec3, normal: Vec3) -> Vec2 {
 
 /// Triangulates a counter-clockwise polygon and returns index triples.
 pub fn triangulate_2d(points: &[Vec2]) -> Vec<[usize; 3]> {
+    let mut triangles = clip_ears(points);
+    remove_flat(points, &mut triangles);
+    triangles
+}
+
+/// Triangles below this quality have no area worth mentioning.
+const FLAT: f32 = 1e-5;
+
+/// Corners on one line can end up in a triangle without area. Swapping its long side with
+/// the triangle behind it gives two good ones.
+fn remove_flat(points: &[Vec2], triangles: &mut [[usize; 3]]) {
+    let is_flat = |t: [usize; 3]| quality(t.map(|i| points[i])) < FLAT;
+    for _ in 0..triangles.len() {
+        let mut changed = false;
+        for i in 0..triangles.len() {
+            if !is_flat(triangles[i]) {
+                continue;
+            }
+            let length = |t: &[usize; 3]| points[t[0]].distance_squared(points[t[1]]);
+            let [a, b, c] = triangles[i];
+            let turns = [[a, b, c], [b, c, a], [c, a, b]];
+            let Some(&[a, b, middle]) = turns.iter().max_by(|x, y| length(x).total_cmp(&length(y))) else { continue };
+            let behind = triangles.iter().enumerate().find_map(|(j, &[x, y, z])| {
+                [[x, y, z], [y, z, x], [z, x, y]].into_iter().find(|t| t[0] == b && t[1] == a).map(|t| (j, t[2]))
+            });
+            let Some((j, far)) = behind else { continue };
+            let (one, two) = ([a, far, middle], [far, b, middle]);
+            if j != i && !is_flat(one) && !is_flat(two) {
+                (triangles[i], triangles[j]) = (one, two);
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+    }
+}
+
+fn clip_ears(points: &[Vec2]) -> Vec<[usize; 3]> {
     let mut rest: Vec<usize> = (0..points.len()).collect();
     let mut out = Vec::with_capacity(points.len().saturating_sub(2));
     while rest.len() > 3 {

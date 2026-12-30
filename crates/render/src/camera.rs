@@ -140,6 +140,33 @@ impl Camera {
         self.distance = (self.distance * factor).clamp(0.05, 2000.0);
     }
 
+    /// Comes as close as it can with every point in view and a narrow edge around them.
+    pub fn fit(&mut self, points: impl IntoIterator<Item = Vec3>, aspect: f32) {
+        const EDGE: f32 = 0.92;
+        let slope = (self.fov * 0.5).tan() * EDGE;
+        let slopes = Vec2::new(slope * aspect, slope);
+        let (right, up, back) = (self.right(), self.up(), self.backward());
+        let narrows = if self.projection == Projection::Perspective { 1.0 } else { 0.0 };
+        // How far each side of the view has to reach at depth zero.
+        let (mut high, mut low) = (Vec2::NEG_INFINITY, Vec2::NEG_INFINITY);
+        let (mut near, mut far) = (f32::NEG_INFINITY, f32::INFINITY);
+        for point in points {
+            let (across, depth) = (Vec2::new(point.dot(right), point.dot(up)), point.dot(back));
+            let spread = slopes * depth * narrows;
+            (high, low) = (high.max(across + spread), low.max(spread - across));
+            (near, far) = (near.max(depth), far.min(depth));
+        }
+        if !(high + low).is_finite() || !near.is_finite() {
+            return;
+        }
+        let (across, middle) = ((high - low) * 0.5, (near + far) * 0.5);
+        let needed = ((high + low) * 0.5 / slopes).max_element();
+        // Long models that point at the camera must not reach into it.
+        let closest = ((near - middle) * 1.05 * narrows).max(0.05);
+        self.distance = (needed - middle * narrows).max(closest);
+        self.target = right * across.x + up * across.y + back * middle;
+    }
+
     /// Moves back until the bounds fit into view.
     pub fn frame(&mut self, bounds: Bounds, aspect: f32) {
         if bounds.is_empty() {

@@ -1,0 +1,78 @@
+[
+  {
+    "id": "village",
+    "name": { "en": "Village", "tr": "Köy" },
+    "parts": [
+      { "part": "building/house", "position": [-3.2, 0, -1.5], "turn": 20 },
+      { "part": "building/house", "position": [3.4, 0, -2.4], "turn": -25, "scale": 0.85 },
+      { "part": "nature/tree", "position": [0.2, 0, -4.4], "scale": 1.2 },
+      { "part": "nature/tree", "position": [6.4, 0, 0.4] },
+      { "part": "nature/pine", "position": [-6.6, 0, -2.6], "scale": 1.1 },
+      { "part": "nature/pine", "position": [-6, 0, 0.6], "scale": 0.8 },
+      { "part": "nature/bush", "position": [0.9, 0, -1.6] },
+      { "part": "nature/rock", "position": [5.2, 0, 2.2], "turn": 40 },
+      { "part": "nature/log", "position": [-0.6, 0, 3], "turn": 65 },
+      { "part": "nature/flower", "position": [-4.8, 0, 2.6] },
+      { "part": "nature/flower", "position": [-4.3, 0, 3], "scale": 0.8 },
+      { "part": "nature/mushroom", "position": [5.6, 0, 1.2] },
+      { "part": "characters/person", "position": [0.4, 0, 1.2], "turn": -20 },
+      { "part": "characters/cat", "position": [1.6, 0, 1.6], "turn": 35 },
+      { "part": "characters/chicken", "position": [-2.4, 0, 2.4], "turn": 70 }
+    ]
+  },
+  {
+    "id": "lantern",
+    "name": { "en": "Lantern", "tr": "Fener" },
+    "opacity": { "glass": 0.35 },
+    "objects": [
+      {
+        "name": "foot", "shape": { "type": "cylinder", "radius": 0.5, "top_radius": 0.42, "height": 0.16, "sides": 8 },
+        "color": "metal", "modifiers": [{ "type": "bevel", "width": 0.03 }]
+      },
+      {
+        "name": "posts", "shape": { "type": "box", "size": [0.06, 0.8, 0.06] }, "position": [0, 0.15, 0],
+        "color": "metal", "modifiers": [{ "type": "radial_array", "count": 4, "radius": 0.36 }]
+      },
+      {
+        "name": "glass", "shape": { "type": "cylinder", "radius": 0.3, "top_radius": 0.3, "height": 0.76, "sides": 16 },
+        "position": [0, 0.17, 0], "color": "glass"
+      },
+      {
+        "name": "candle", "shape": { "type": "cylinder", "radius": 0.1, "top_radius": 0.1, "height": 0.3, "sides": 12 },
+        "position": [0, 0.17, 0], "color": "white"
+      },
+      {
+        "name": "flame", "position": [0, 0.47, 0], "color": "light",
+        "shape": { "type": "lathe", "points": [[0, 0], [0.05, 0.05], [0.055, 0.1], [0.025, 0.18], [0, 0.24]], "segments": 8 }
+      },
+      {
+        "name": "roof", "shape": { "type": "cylinder", "radius": 0.52, "top_radius": 0.14, "height": 0.3, "sides": 8 },
+        "position": [0, 0.93, 0], "color": "metal",
+        "cut": [
+          {
+            "name": "vents", "shape": { "type": "box", "size": [0.2, 0.08, 0.1] }, "position": [0, 0.13, 0],
+            "color": "black", "modifiers": [{ "type": "radial_array", "count": 4, "radius": 0.33 }]
+          }
+        ]
+      },
+      {
+        "name": "cap", "shape": { "type": "sphere", "radius": 0.11, "segments": 12, "rings": 6 },
+        "position": [0, 1.18, 0], "color": "gold"
+      },
+      {
+        "name": "ring", "shape": { "type": "torus", "radius": 0.17, "tube": 0.025, "segments": 20 },
+        "position": [0, 1.53, 0], "rotation": [90, 0, 0], "centered": true, "color": "gold"
+      }
+    ]
+  },
+  {
+    "id": "walker",
+    "name": { "en": "Walking person", "tr": "Yürüyen kişi" },
+    "parts": [{ "part": "characters/person" }],
+    "clips": [
+      { "move": "walk", "name": { "en": "Walk", "tr": "Yürüme" } },
+      { "move": "idle", "name": { "en": "Idle", "tr": "Bekleme" } },
+      { "move": "jump", "name": { "en": "Jump", "tr": "Zıplama" } }
+    ]
+  }
+]

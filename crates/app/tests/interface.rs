@@ -38,7 +38,7 @@ fn shows_every_panel() {
     ui.state_mut().editor.left_tab = LeftTab::Scene;
     ui.run();
     shot(&mut ui, "scene");
-    for (title, name) in [("Shapes", "shapes"), ("AI assistant", "chat"), ("Parts", "parts")] {
+    for (title, name) in [("Parts and shapes", "parts"), ("Shapes", "shapes"), ("AI assistant", "chat")] {
         click(&mut ui, title);
         shot(&mut ui, name);
     }
@@ -63,7 +63,24 @@ fn works_in_turkish_light_and_small() {
     village(&mut ui);
     assert!(ui.get_by_label("3D view").rect().width() > 300.0);
     shot(&mut ui, "small");
+    // More colors than fit are behind a button.
+    {
+        let shared = ui.state().shared.clone();
+        let mut session = shared.lock();
+        let copies = session.doc().palette.swatches.clone();
+        session
+            .edit(|doc| {
+                doc.palette.swatches.extend(copies);
+                Ok(())
+            })
+            .unwrap();
+    }
+    // The bar needs a moment to find its new place.
+    ui.run_steps(4);
+    let shown = |ui: &Ui| ui.query_all_by_role(Role::Button).filter(|n| n.rect().size() == vec2(18.0, 18.0)).count();
+    let before = shown(&ui);
     click(&mut ui, "Tüm renkleri göster");
+    assert!(shown(&ui) > before);
     shot(&mut ui, "small_colors");
 }
 
@@ -81,17 +98,27 @@ fn opens_every_dialog() {
         assert!(ui.state().editor.dialog.is_none(), "{name}");
     }
     ui.state_mut().editor.settings.recent = vec!["C:/models/castle.polyonga".into()];
-    for (menu, name) in [("Export", "menu_export"), ("Edit", "menu_edit"), ("View", "menu_view")] {
-        ui.get_by_role_and_label(Role::Button, menu).click();
+    ui.get_by_role_and_label(Role::Button, "Export").click();
+    ui.run_steps(4);
+    shot(&mut ui, "menu_export");
+    ui.key_press(Key::Escape);
+    ui.run_steps(4);
+    let menus = [("Edit", "menu_edit", "Duplicate"), ("View", "menu_view", "Dark theme"), ("File", "menu", "Save as…")];
+    for (menu, name, entry) in menus {
+        ui.get_by_role_and_label(Role::Button, "Menu").click();
         ui.run_steps(4);
+        // The label ends with an arrow, and other buttons contain the same word.
+        let found =
+            ui.query_all_by_label_contains(menu).map(|n| n.rect()).find(|r| r.left() < 260.0 && r.top() < 160.0);
+        let place = found.expect("the menu is open").center();
+        click_at(&mut ui, place);
+        ui.run_steps(4);
+        assert!(ui.query_all_by_label_contains(entry).next().is_some(), "{entry}");
         shot(&mut ui, name);
         ui.key_press(Key::Escape);
         ui.run_steps(4);
+        assert!(ui.query_by_label_contains("File").is_none(), "Escape closes the menu");
     }
-    ui.get_by_label("File").click();
-    ui.run_steps(4);
-    ui.get_by_label_contains("Save as…");
-    shot(&mut ui, "menu");
 }
 
 #[test]
@@ -136,7 +163,7 @@ fn typing_does_not_trigger_shortcuts() {
     ui.state().shared.lock().selection = vec![first];
     ui.run();
     ui.state_mut().editor.search.clear();
-    ui.get_by_role_and_label(Role::TextInput, "Search parts").focus();
+    ui.get_by_role_and_label(Role::TextInput, "Search parts and shapes").focus();
     ui.run();
     ui.key_press(Key::Delete);
     ui.run();
@@ -209,7 +236,46 @@ fn fits_into_a_small_window() {
     ui.run();
     shot(&mut ui, "small_selected");
     let view = ui.get_by_label("3D view").rect();
-    for name in ["Seç (Q)", "Çoğalt", "Sil", "Özellikleri gizle"] {
-        assert!(view.contains_rect(ui.get_by_role_and_label(Role::Button, name).rect()), "{name}");
+    assert!(view.contains_rect(ui.get_by_role_and_label(Role::Button, "Seç (Q)").rect()));
+    let hide = ui.get_by_role_and_label(Role::Button, "Özellikleri gizle").rect();
+    assert!(view.right() < hide.left());
+    // Above the selection, and next to its name in the panel.
+    for name in ["Çoğalt", "Sil"] {
+        let places: Vec<_> = ui.query_all_by_role_and_label(Role::Button, name).map(|b| b.rect()).collect();
+        assert!(places.iter().any(|r| view.contains_rect(*r)), "{name}");
+        assert!(places.iter().any(|r| r.left() > view.right() && r.right() <= hide.left()), "{name}");
+    }
+}
+
+/// The smallest window has every color, the names of the tools and sliders.
+#[test]
+fn hides_nothing_in_the_smallest_window() {
+    for (width, height, lang, name) in [
+        (1360.0, 840.0, Lang::En, "full"),
+        (760.0, 520.0, Lang::Tr, "smallest"),
+        (760.0, 520.0, Lang::En, "smallest_en"),
+    ] {
+        let mut ui = start(vec2(width, height), lang, true);
+        village(&mut ui);
+        {
+            let shared = ui.state().shared.clone();
+            let mut session = shared.lock();
+            let mut object = Object::new("Tower", Some(Shape::all().remove(1)));
+            object.smooth = 30.0;
+            let id = session.edit(|doc| doc.add(object)).unwrap();
+            session.selection = vec![id];
+        }
+        ui.run();
+        shot(&mut ui, name);
+        let window = ui.ctx.content_rect();
+        let view = ui.get_by_label("3D view").rect();
+        let session = ui.state().shared.clone();
+        for swatch in &session.lock().doc().palette.swatches {
+            let is_shown = ui.query_all_by_label(&swatch.name).any(|n| view.contains_rect(n.rect()));
+            assert!(is_shown, "{name}: {}", swatch.name);
+        }
+        let sliders: Vec<_> = ui.query_all_by_role(Role::Slider).map(|n| n.rect()).collect();
+        assert!(!sliders.is_empty(), "{name}");
+        assert!(sliders.iter().all(|r| r.width() > 50.0 && r.right() <= window.right()), "{name}: {sliders:?}");
     }
 }

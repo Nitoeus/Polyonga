@@ -18,9 +18,55 @@ fn sources(dir: &Path, out: &mut String) {
 /// Quoted texts that look like a key, such as `"action.save"`.
 fn keys(source: &str) -> Vec<&str> {
     let groups = [
-        "menu", "action", "export", "axis", "view", "tool", "tab", "parts", "scene", "hint", "object", "prop", "slot",
-        "shape", "param", "modifier", "boolean", "palette", "draw", "mesh", "picture", "part", "file", "unsaved",
-        "recover", "settings", "update", "help", "about", "chat", "ai",
+        "menu",
+        "anim",
+        "easing",
+        "weights",
+        "need",
+        "action",
+        "export",
+        "axis",
+        "view",
+        "tool",
+        "tab",
+        "parts",
+        "scene",
+        "hint",
+        "object",
+        "prop",
+        "slot",
+        "shape",
+        "param",
+        "modifier",
+        "boolean",
+        "palette",
+        "draw",
+        "mesh",
+        "sculpt",
+        "painting",
+        "bake",
+        "rig",
+        "bone",
+        "picture",
+        "part",
+        "file",
+        "unsaved",
+        "recover",
+        "check",
+        "workspace",
+        "look",
+        "light",
+        "finish",
+        "uv",
+        "texture",
+        "need",
+        "search",
+        "settings",
+        "update",
+        "help",
+        "about",
+        "chat",
+        "ai",
     ];
     let is_key = |text: &&str| {
         let Some((group, name)) = text.split_once('.') else { return false };
@@ -57,7 +103,20 @@ fn every_used_text_exists() {
         wanted.push(format!("shape.{}", shape.kind()));
         wanted.extend(shape.slots().iter().map(|s| format!("slot.{s}")));
     }
-    wanted.extend(["shape.mesh", "shape.cone"].map(str::to_owned));
+    wanted.extend(
+        [
+            "shape.mesh",
+            "shape.cone",
+            "check.triangle",
+            "check.triangles",
+            "check.problems",
+            "check.holes",
+            "check.flippeds",
+            "check.flats",
+            "check.crowdeds",
+        ]
+        .map(str::to_owned),
+    );
     wanted.extend(Modifier::all().iter().map(|m| format!("modifier.{}", m.kind())));
     wanted.extend(polyonga_export::Format::ALL.map(|f| format!("export.{}", f.extension())));
     let operations = [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect];
@@ -79,7 +138,7 @@ fn every_used_text_exists() {
         "offset",
         "count",
     ];
-    let last = ["amount", "angle", "levels"];
+    let last = ["amount", "angle", "levels", "crease", "left", "keep_colors"];
     wanted.extend(params.iter().chain(&more).chain(&last).map(|p| format!("param.{p}")));
     let missing: Vec<_> = wanted.iter().filter(|k| !I18n::has(k)).collect();
     assert!(missing.is_empty(), "missing texts: {missing:?}");

@@ -22,8 +22,10 @@ pub fn click_target(id: ObjectId, session: &Session) -> ObjectId {
 }
 
 pub fn click(view: &View, pos: Pos2, keys: Modifiers, ed: &mut Editor, session: &mut Session) {
-    if ed.tool == Tool::Paint {
-        paint(view, pos, keys.alt, ed, session);
+    if matches!(ed.tool, Tool::Paint | Tool::Pick) {
+        paint(view, pos, keys.alt || ed.tool == Tool::Pick, ed, session);
+    } else if ed.mesh_edit.as_ref().is_some_and(|e| e.knife.is_some()) {
+        super::knife::click(view, pos, ed, session);
     } else if ed.mesh_edit.is_some() {
         mesh_input::click(view, pos, keys.shift || keys.command, ed, session);
     } else {

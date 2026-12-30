@@ -3,7 +3,7 @@ use crate::draw2d::Draw2d;
 use crate::editor::Editor;
 use crate::i18n::I18n;
 use crate::icons::Icon;
-use crate::widgets::{number, small_icon_button, vector, wide_button};
+use crate::widgets::{number, slider, small_icon_button, vector, wide_button};
 use eframe::egui::Ui;
 use glam::Vec3;
 use polyonga_core::ObjectId;
@@ -21,11 +21,21 @@ impl Fields<'_> {
 
     /// A value that may also be zero.
     fn free(&mut self, name: &str, value: &mut f32, max: f32) {
-        number(self.ui, self.i18n.sub("param", name), value, 0.01, 0.0..=max);
+        let label = self.i18n.sub("param", name);
+        if max <= 100.0 {
+            slider(self.ui, label, value, 0.0..=max);
+        } else {
+            number(self.ui, label, value, 0.01, 0.0..=max);
+        }
     }
 
     fn count(&mut self, name: &str, value: &mut u32, min: u32, max: u32) {
-        number(self.ui, self.i18n.sub("param", name), value, 0.08, min..=max);
+        let label = self.i18n.sub("param", name);
+        if max <= 64 {
+            slider(self.ui, label, value, min..=max);
+        } else {
+            number(self.ui, label, value, 0.08, min..=max);
+        }
     }
 
     fn size(&mut self, value: &mut Vec3) {
@@ -43,6 +53,12 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, id: ObjectId, shape: &mut Shape) {
     let mut f = Fields { ui, i18n };
     match shape {
         Shape::Box(s) => f.size(&mut s.size),
+        Shape::RoundedBox(s) => {
+            f.size(&mut s.size);
+            let widest = s.size.min_element() / 2.0;
+            f.free("radius", &mut s.radius, widest);
+            f.count("rounds", &mut s.rounds, 1, 8);
+        }
         Shape::Cylinder(s) => {
             f.length("radius", &mut s.radius);
             f.free("top_radius", &mut s.top_radius, 1000.0);
@@ -59,7 +75,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, id: ObjectId, shape: &mut Shape) {
             f.length("radius", &mut s.radius);
             f.count("segments", &mut s.segments, 3, 64);
             f.count("rings", &mut s.rings, 2, 32);
-            number(f.ui, i18n.t("param.coverage"), &mut s.coverage, 0.01, 0.1..=1.0);
+            slider(f.ui, i18n.t("param.coverage"), &mut s.coverage, 0.1..=1.0);
         }
         Shape::Icosphere(s) => {
             f.length("radius", &mut s.radius);
@@ -76,7 +92,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, id: ObjectId, shape: &mut Shape) {
             f.length("tube", &mut s.tube);
             f.count("segments", &mut s.segments, 3, 64);
             f.count("sides", &mut s.sides, 3, 32);
-            number(f.ui, i18n.t("param.arc"), &mut s.arc, 1.0, 5.0..=360.0);
+            slider(f.ui, i18n.t("param.arc"), &mut s.arc, 5.0..=360.0);
         }
         Shape::Wedge(s) => f.size(&mut s.size),
         Shape::Roof(s) => {

@@ -132,7 +132,7 @@ fn undoes_a_whole_answer() {
     ui.state_mut().editor.connected = vec!["Claude Code"];
     ui.run();
     ui.get_by_label("Claude Code bağlı");
-    ui.get_by_label("Seçili: 2");
+    assert_eq!(ui.get_all_by_label("Seçili: 2").count(), 2, "above the field and in the status bar");
     shot(&mut ui, "answer");
 
     // Later changes of the user are not lost with it.

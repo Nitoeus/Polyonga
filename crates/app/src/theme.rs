@@ -33,6 +33,9 @@ pub struct Theme {
     pub weak: Color32,
     pub accent: Color32,
     pub on_accent: Color32,
+    /// What is switched on. The solid accent is kept for the one main action.
+    pub tint: Color32,
+    pub on_tint: Color32,
     /// Selection in the 3D view; has to stand out from green models and the green axis.
     pub selected: Color32,
     pub danger: Color32,
@@ -64,6 +67,8 @@ impl Theme {
         weak: rgb(0x9aa1b1),
         accent: rgb(0x45c9a5),
         on_accent: rgb(0x06241d),
+        tint: rgb(0x24423d),
+        on_tint: rgb(0x6fdcbd),
         selected: rgb(0xffa640),
         danger: rgb(0xff6b62),
         good: rgb(0x5fd08a),
@@ -88,6 +93,8 @@ impl Theme {
         weak: rgb(0x5d6578),
         accent: rgb(0x0f7f6b),
         on_accent: rgb(0xffffff),
+        tint: rgb(0xcfe7e1),
+        on_tint: rgb(0x0a5c4d),
         selected: rgb(0xd96a00),
         danger: rgb(0xc9302c),
         good: rgb(0x1f8a4c),

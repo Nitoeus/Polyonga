@@ -1,8 +1,10 @@
 //! Tells about new versions. An installed copy downloads the new installer and runs it; a
 //! portable copy opens the download page.
 
+mod cleanup;
 mod release;
 
+pub use cleanup::{clean_up, remove_later};
 pub use release::{Release, download, find_release, setup_name};
 
 use crate::dialogs::Next;
@@ -56,27 +58,6 @@ fn is_installed() -> bool {
     cfg!(windows) && std::env::current_exe().is_ok_and(|exe| exe.with_file_name("unins000.exe").exists())
 }
 
-fn folder() -> PathBuf {
-    std::env::temp_dir().join("polyonga-update")
-}
-
-/// Removes what the last update left behind.
-pub fn clean_up() {
-    // The installer renames a running program to `polyonga.1.old`.
-    let folder_of_program = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_owned()));
-    let files = folder_of_program.and_then(|f| std::fs::read_dir(f).ok()).into_iter().flatten().flatten();
-    for file in files {
-        let name = file.file_name().to_string_lossy().into_owned();
-        if name.starts_with("polyonga.") && name.ends_with(".old") {
-            // Fails while the old version still runs; a later start tries again.
-            let _ = std::fs::remove_file(file.path());
-        }
-    }
-    match std::fs::remove_dir_all(folder()) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => log::write(format!("old update: {e}")),
-        _ => {}
-    }
-}
 impl Updater {
     fn spawn(&mut self, ctx: &egui::Context, work: impl FnOnce(&dyn Fn(Event)) + Send + 'static) {
         let (sender, events): (Sender<Event>, _) = channel();
@@ -100,9 +81,10 @@ impl Updater {
     }
 
     fn start_download(&mut self, ctx: &egui::Context, release: Release) {
+        cleanup::reserve_folder();
         self.state = State::Downloading(release.clone(), 0.0);
         self.spawn(ctx, move |send| {
-            send(Event::Downloaded(download(&release, &folder(), |v| send(Event::Progress(v)))));
+            send(Event::Downloaded(download(&release, &cleanup::folder(), |v| send(Event::Progress(v)))));
         });
     }
 
@@ -151,10 +133,13 @@ impl Updater {
         let theme = ed.theme();
         ui.scope(|ui| {
             ui.visuals_mut().widgets.inactive.weak_bg_fill = theme.accent.gamma_multiply(0.3);
-            ui.menu_button(text, |ui| {
+            let is_narrow = ui.ctx().content_rect().width() < 1000.0;
+            let label = if is_narrow { "\u{2193}".to_owned() } else { text.clone() };
+            let button = ui.menu_button(label, |ui| {
                 ui.set_width(280.0);
                 self.settings_row(ui, ed);
             });
+            button.response.on_hover_text(text);
         });
     }
 

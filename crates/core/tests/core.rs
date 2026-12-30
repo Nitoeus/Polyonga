@@ -191,7 +191,11 @@ fn user_parts_can_be_saved_and_used_again() {
             doc.get_mut(cutter)?.colors = vec![doc.palette.resolve("#123456")?];
             doc.boolean(target, cutter, BooleanOp::Subtract)?;
             // A bevel after the boolean cannot be expressed in the part format directly.
-            doc.get_mut(target)?.modifiers.push(ObjectModifier::Geometry(Modifier::Bevel { width: 0.02, rounds: 1 }));
+            doc.get_mut(target)?.modifiers.push(ObjectModifier::Geometry(Modifier::Bevel {
+                width: 0.02,
+                rounds: 1,
+                classic: false,
+            }));
             Ok(())
         })
         .unwrap();
@@ -226,4 +230,26 @@ fn presets_recolor_and_colors_resolve() {
     assert_eq!(palette.get(custom).color.hex(), "#010203");
     assert!(palette.resolve("not a color").is_err());
     assert_eq!(slug("  Çığ İŞ  "), "cig_is");
+}
+
+#[test]
+fn opacity_only_shows_in_files_that_use_it() {
+    use polyonga_core::{Finish, project};
+    let mut doc = Document::default();
+    let text = project::to_json(&doc).unwrap();
+    assert!(!text.contains("opacity"), "files without glass stay as they were");
+    assert_eq!(project::from_json(&text).unwrap(), doc);
+
+    let glass = &mut doc.palette.swatches[0];
+    assert_eq!(glass.finish(), Some(Finish::Matte));
+    glass.set_finish(Finish::Glass);
+    assert_eq!((glass.finish(), glass.is_solid()), (Some(Finish::Glass), false));
+    let color = glass.color;
+    let back = project::from_json(&project::to_json(&doc).unwrap()).unwrap();
+    assert_eq!(back.palette.swatches[0], doc.palette.swatches[0]);
+    let solid = doc.palette.find_or_add(color).unwrap();
+    assert!(doc.palette.get(solid).is_solid(), "a color code never means glass");
+
+    let hidden = project::to_json(&doc).unwrap().replace("\"opacity\":0.35", "\"opacity\":-3");
+    assert!(project::from_json(&hidden).unwrap().palette.swatches[0].opacity > 0.0);
 }

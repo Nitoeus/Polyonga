@@ -4,7 +4,13 @@ struct Globals {
     eye: vec4<f32>,
     // Points towards the camera; used instead of `eye` when w is 1 (orthographic).
     back: vec4<f32>,
+    // xyz: direction, w: strength of highlights
     sun: vec4<f32>,
+    // w: strength of the light from the camera
+    sun_color: vec4<f32>,
+    // Light from above and from below.
+    sky_color: vec4<f32>,
+    ground_color: vec4<f32>,
     // xy: size in pixels, z: line width scale, w: shadow texel size
     screen: vec4<f32>,
     // rgb: line color, a: grid strength
@@ -15,13 +21,16 @@ struct Globals {
 
 struct Swatch {
     color: vec4<f32>,  // linear rgb, roughness
-    params: vec4<f32>, // metallic, emissive
+    params: vec4<f32>, // metallic, emissive, opacity
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
-@group(1) @binding(0) var<uniform> palette: array<Swatch, 256>;
+@group(0) @binding(1) var<uniform> palette: array<Swatch, 256>;
 @group(1) @binding(1) var shadow_map: texture_depth_2d;
 @group(1) @binding(2) var shadow_sampler: sampler_comparison;
+// Colors are already multiplied by their opacity.
+@group(2) @binding(0) var cover: texture_2d<f32>;
+@group(2) @binding(1) var cover_sampler: sampler;
 
 struct MeshIn {
     @location(0) position: vec3<f32>,
@@ -34,35 +43,57 @@ struct MeshIn {
     @location(7) n0: vec4<f32>,
     @location(8) n1: vec4<f32>,
     @location(9) n2: vec4<f32>,
-    @location(10) tint: vec4<f32>,
+    @location(10) repeat: f32,
+    @location(11) uv: vec2<f32>,
 }
 
 struct MeshOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
-    @location(1) @interpolate(flat) normal: vec3<f32>,
+    @location(1) normal: vec3<f32>,
     @location(2) @interpolate(flat) swatch: u32,
-    @location(3) @interpolate(flat) tint: vec4<f32>,
+    @location(3) uv: vec2<f32>,
 }
 
 fn world_position(in: MeshIn) -> vec4<f32> {
     return mat4x4<f32>(in.m0, in.m1, in.m2, in.m3) * vec4<f32>(in.position, 1.0);
 }
 
+fn opacity(swatch: u32) -> f32 {
+    return palette[min(swatch, 255u)].params.z;
+}
+
+// All corners of a face have the same color, so this makes the whole face vanish.
+const NOWHERE = vec4<f32>(0.0, 0.0, 2.0, 1.0);
+
 @vertex
 fn vs_shadow(in: MeshIn) -> @builtin(position) vec4<f32> {
+    if (opacity(in.swatch) < 0.5) { return NOWHERE; }
     return g.light_view_proj * world_position(in);
 }
 
 @vertex
 fn vs_mesh(in: MeshIn) -> MeshOut {
+    var out = mesh_corner(in);
+    if (opacity(in.swatch) < 1.0) { out.clip = NOWHERE; }
+    return out;
+}
+
+@vertex
+fn vs_glass(in: MeshIn) -> MeshOut {
+    var out = mesh_corner(in);
+    if (opacity(in.swatch) >= 1.0) { out.clip = NOWHERE; }
+    return out;
+}
+
+fn mesh_corner(in: MeshIn) -> MeshOut {
     var out: MeshOut;
     let world = world_position(in);
     out.clip = g.view_proj * world;
     out.world = world.xyz;
     out.normal = normalize(mat3x3<f32>(in.n0.xyz, in.n1.xyz, in.n2.xyz) * in.normal);
     out.swatch = in.swatch;
-    out.tint = in.tint;
+    out.uv = in.uv * in.repeat;
     return out;
 }
 
@@ -81,32 +112,79 @@ fn sun_light(world: vec3<f32>, normal: vec3<f32>) -> f32 {
     return select(sum / 9.0, 1.0, outside);
 }
 
-@fragment
-fn fs_mesh(in: MeshOut) -> @location(0) vec4<f32> {
+// Lit color, and how much of it is a highlight.
+fn lit(in: MeshOut) -> vec4<f32> {
     let swatch = palette[min(in.swatch, 255u)];
-    let base = swatch.color.rgb;
-    let n = in.normal;
+    let picture = textureSample(cover, cover_sampler, in.uv);
+    let base = picture.rgb + swatch.color.rgb * (1.0 - picture.a);
+    let n = normalize(in.normal);
     let view = select(normalize(g.eye.xyz - in.world), g.back.xyz, g.back.w > 0.5);
     let facing = max(dot(n, g.sun.xyz), 0.0);
     let sun = facing * sun_light(in.world, n);
 
     // Cool light from the sky, warm bounce from the ground.
-    let sky = mix(vec3<f32>(0.40, 0.36, 0.34), vec3<f32>(0.60, 0.64, 0.72), n.y * 0.5 + 0.5);
+    let sky = mix(g.ground_color.rgb, g.sky_color.rgb, n.y * 0.5 + 0.5);
     // A little darker near the ground, which hints at contact.
     let contact = mix(0.86, 1.0, smoothstep(0.0, 0.35, in.world.y));
-    var color = base * (sky * contact + vec3<f32>(0.80, 0.76, 0.68) * sun);
+    // Only shows where the sun does not.
+    let fill = g.sky_color.rgb * g.sun_color.w * max(dot(n, view), 0.0) * (1.0 - sun);
+    var color = base * (sky * contact + g.sun_color.rgb * sun + fill);
 
     let halfway = normalize(view + g.sun.xyz);
     let gloss = 1.0 - swatch.color.a;
-    let highlight = pow(max(dot(n, halfway), 0.0), mix(8.0, 90.0, gloss)) * gloss * sun;
-    color += mix(vec3<f32>(0.35), base * 1.4, swatch.params.x) * highlight;
+    let highlight = pow(max(dot(n, halfway), 0.0), mix(8.0, 90.0, gloss)) * gloss * sun * g.sun.w;
+    let shine = mix(vec3<f32>(0.35), base * 1.4, swatch.params.x) * highlight;
+    color += shine;
     // Fake reflection so metals do not look flat.
     let mirrored = reflect(-view, n).y * 0.5 + 0.5;
     color *= mix(1.0, 0.6 + 0.75 * smoothstep(0.2, 0.95, mirrored), swatch.params.x);
     color += base * swatch.params.y;
 
-    color = mix(color, in.tint.rgb, in.tint.a);
-    return vec4<f32>(color, 1.0);
+    return vec4<f32>(color, max(shine.r, max(shine.g, shine.b)));
+}
+
+@fragment
+fn fs_mesh(in: MeshOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(lit(in).rgb, 1.0);
+}
+
+// Highlights stay visible on clear glass.
+@fragment
+fn fs_glass(in: MeshOut) -> @location(0) vec4<f32> {
+    let color = lit(in);
+    let alpha = min(opacity(in.swatch) + color.a, 1.0);
+    return vec4<f32>(color.rgb * alpha, alpha);
+}
+
+// Faint copies of a model in one color.
+
+struct GhostOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) @interpolate(flat) color: vec4<f32>,
+}
+
+@vertex
+fn vs_ghost(in: MeshIn) -> GhostOut {
+    var out: GhostOut;
+    let world = world_position(in);
+    out.clip = g.view_proj * world;
+    // The model wins where both are at the same place.
+    out.clip.z += 0.0006 * out.clip.w;
+    out.world = world.xyz;
+    out.normal = normalize(mat3x3<f32>(in.n0.xyz, in.n1.xyz, in.n2.xyz) * in.normal);
+    out.color = vec4<f32>(in.n0.w, in.n1.w, in.n2.w, in.repeat);
+    return out;
+}
+
+// Stronger at the rim, which shows the form.
+@fragment
+fn fs_ghost(in: GhostOut) -> @location(0) vec4<f32> {
+    let view = select(normalize(g.eye.xyz - in.world), g.back.xyz, g.back.w > 0.5);
+    let facing = clamp(dot(normalize(in.normal), view), 0.0, 1.0);
+    let alpha = in.color.a * mix(1.0, 0.55, facing);
+    return vec4<f32>(in.color.rgb * alpha, alpha);
 }
 
 // Ground: grid lines and shadows on a transparent plane.

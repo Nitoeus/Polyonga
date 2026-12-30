@@ -1,9 +1,25 @@
+mod animate;
+mod arrange;
+mod bake;
 mod catalog;
+mod check;
+mod clips;
 mod describe;
 mod edit;
+mod file_schema;
 mod files;
+mod limits;
+mod mesh;
+mod paint;
+mod palette;
+mod parts;
 mod preview;
+mod rig;
 mod schema;
+mod sculpt;
+mod texture;
+mod topics;
+mod weights;
 
 pub use schema::{ToolDef, definitions};
 
@@ -25,8 +41,27 @@ impl ToolOutput {
         Self { text: text.into(), png: None }
     }
 
-    fn json(value: &Value) -> Self {
+    fn json(mut value: Value) -> Self {
+        shorten(&mut value);
         Self::text(value.to_string())
+    }
+}
+
+/// Writes 0.4 instead of 0.4000000059604645, which is what a 32-bit number becomes in JSON,
+/// and 1 instead of 1.0.
+fn shorten(value: &mut Value) {
+    match value {
+        Value::Number(n) if n.is_f64() => {
+            let short = n.as_f64().and_then(|n| (n as f32).to_string().parse::<f64>().ok());
+            match short {
+                Some(whole) if whole.fract() == 0.0 && whole.abs() < 1e9 => *n = (whole as i64).into(),
+                Some(short) => *n = serde_json::Number::from_f64(short).unwrap_or_else(|| n.clone()),
+                None => {}
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(shorten),
+        Value::Object(map) => map.values_mut().for_each(shorten),
+        _ => {}
     }
 }
 
@@ -50,8 +85,16 @@ impl Toolbox {
     }
 
     pub fn call(&mut self, name: &str, args: Value) -> Result<ToolOutput, String> {
+        limits::check_args(name, &args)?;
+        self.run(name, args).map_err(|e| match e.starts_with(WRONG_ARGS) {
+            true => format!("{e}. get_catalog with the topic {name} explains the fields"),
+            false => e,
+        })
+    }
+
+    fn run(&mut self, name: &str, args: Value) -> Result<ToolOutput, String> {
         match name {
-            "get_catalog" => catalog::get_catalog(&self.session.lock().doc().palette),
+            "get_catalog" => catalog::get_catalog(parse(args)?, &self.session.lock().doc().palette),
             "get_scene" => self.get_scene(),
             "get_object" => self.get_object(parse(args)?),
             "add_objects" => self.add_objects(parse(args)?),
@@ -60,16 +103,29 @@ impl Toolbox {
             "delete_objects" => self.delete_objects(parse(args)?),
             "duplicate_objects" => self.duplicate_objects(parse(args)?),
             "boolean" => self.boolean(parse(args)?),
+            "arrange_objects" => self.arrange_objects(parse(args)?),
+            "measure" => self.measure(parse(args)?),
             "group_objects" => self.group_objects(parse(args)?),
             "ungroup" => self.ungroup(parse(args)?),
             "edit_mesh" => self.edit_mesh(parse(args)?),
+            "sculpt" => self.sculpt(parse(args)?),
+            "unwrap" => self.unwrap_objects(parse(args)?),
+            "set_texture" => self.set_texture(parse(args)?),
+            "paint" => self.paint(parse(args)?),
+            "bake" => self.bake(parse(args)?),
+            "rig" => self.rig(parse(args)?),
+            "paint_weights" => self.paint_weights(parse(args)?),
+            "animate" => self.animate(parse(args)?),
+            "check_mesh" => self.check_mesh(parse(args)?),
             "set_palette" => self.set_palette(parse(args)?),
-            "undo" => self.undo(),
+            "undo" => self.undo(parse(args)?),
             "render_preview" => self.render_preview(parse(args)?),
             "new_project" => self.new_project(parse(args)?),
             "open_project" => self.open_project(parse(args)?),
             "save_project" => self.save_project(parse(args)?),
+            "save_part" => self.save_part(parse(args)?),
             "export_model" => self.export_model(parse(args)?),
+            "save_picture" => self.save_picture(parse(args)?),
             "import_model" => self.import_model(parse(args)?),
             _ => Err(format!("unknown tool '{name}'")),
         }
@@ -83,8 +139,10 @@ impl Toolbox {
     }
 }
 
+const WRONG_ARGS: &str = "invalid arguments";
+
 fn parse<T: DeserializeOwned>(args: Value) -> Result<T, String> {
     let args = if args.is_null() { Value::Object(Default::default()) } else { args };
     project::check_numbers(&args)?;
-    serde_json::from_value(args).map_err(|e| format!("invalid arguments: {e}"))
+    serde_json::from_value(args).map_err(|e| format!("{WRONG_ARGS}: {e}"))
 }

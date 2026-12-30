@@ -1,13 +1,27 @@
-//! Model files: writes GLB, OBJ, STL and PNG, reads OBJ.
+//! Model files: writes GLB, OBJ, STL and PNG, reads GLB and OBJ.
 
+mod collision;
+mod curve;
 pub mod glb;
+pub mod glb_import;
 pub mod image;
+mod lod;
+mod model;
+mod names;
 pub mod obj;
 pub mod obj_import;
+mod options;
+mod package;
 pub mod stl;
 
+pub use collision::Body;
+pub use glb_import::Imported;
+pub use model::{Model, Part};
+pub use options::{Collision, Engine, MAX_LEVELS, Options, Pivot, Summary};
+pub use package::Package;
+
 use polyonga_core::geometry::triangulate::triangulate;
-use polyonga_core::{Document, Evaluated, Evaluator, Object, ObjectId, paths::write_atomic, project};
+use polyonga_core::{Document, Evaluated, Object, ObjectId, paths::write_atomic, project};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
@@ -36,38 +50,48 @@ impl Format {
     }
 }
 
-/// Exports the visible model, or only `ids` with their children.
-pub fn export(doc: &Document, ids: Option<&[ObjectId]>, path: &Path) -> Result<(), String> {
+/// Exports the visible model, or only `ids` with their children. The options are for GLB.
+pub fn export(doc: &Document, ids: Option<&[ObjectId]>, path: &Path, options: Options) -> Result<Summary, String> {
     let format = Format::from_path(path).ok_or("the file name must end in .glb, .obj or .stl")?;
-    let selection = Selection::new(doc, ids)?;
-    match format {
-        Format::Glb => write_atomic(path, &glb::encode(doc, &selection)?),
-        Format::Stl => write_atomic(path, &stl::encode(doc, &selection)),
-        Format::Obj => {
-            // Many importers cut material file names at the first space.
-            let stem = path.file_stem().map(|s| s.to_string_lossy().replace(' ', "_")).unwrap_or_default();
-            let material_name = format!("{stem}.mtl");
-            let material_path = path.with_file_name(&material_name);
-            let (obj, mtl) = obj::encode(doc, &selection, &material_name);
-            write_atomic(&material_path, mtl.as_bytes())?;
-            write_atomic(path, obj.as_bytes())
-        }
+    if format == Format::Glb {
+        let package = Package::new(doc, ids, options)?;
+        package.write(path)?;
+        return Ok(package.summary());
     }
+    let selection = Selection::new(doc, ids)?;
+    if format == Format::Stl {
+        write_atomic(path, &stl::encode(doc, &selection))?;
+    } else {
+        // Many importers cut material file names at the first space.
+        let stem = path.file_stem().map(|s| s.to_string_lossy().replace(' ', "_")).unwrap_or_default();
+        let material_name = format!("{stem}.mtl");
+        let (obj, mtl) = obj::encode(doc, &selection, &material_name);
+        write_atomic(&path.with_file_name(&material_name), mtl.as_bytes())?;
+        write_atomic(path, obj.as_bytes())?;
+    }
+    Ok(Summary { triangles: Model::new(doc, &selection, false)?.triangles(), ..Summary::default() })
 }
 
-/// Reads a model that can be added to a project: an OBJ file or another project.
-pub fn import(path: &Path) -> Result<Document, String> {
+/// Endings of the model files that [`import`] reads besides projects.
+pub const MODELS: [&str; 2] = ["glb", "obj"];
+
+/// Reads a model that can be added to a project: a GLB or OBJ file or another project.
+pub fn import(path: &Path) -> Result<Imported, String> {
+    let plain = |doc| Imported { doc, notes: Vec::new() };
     let is = |extension: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension));
-    if is("obj") {
-        obj_import::load(path)
+    if is("glb") {
+        glb_import::load(path)
+    } else if is("obj") {
+        obj_import::load(path).map(plain)
     } else if is(project::EXTENSION) || is(project::OLD_EXTENSION) {
-        project::load(path)
+        project::load(path).map(plain)
     } else {
-        Err("the file must be an .obj model or a Polyonga project".into())
+        Err("the file must be a .glb or .obj model or a Polyonga project".into())
     }
 }
 
 /// The objects that end up in a file: visible and not a boolean operand.
+#[derive(Clone)]
 pub struct Selection {
     objects: HashSet<ObjectId>,
 }
@@ -76,11 +100,11 @@ impl Selection {
     pub fn new(doc: &Document, ids: Option<&[ObjectId]>) -> Result<Self, String> {
         let operands = doc.operands();
         let mut objects: HashSet<ObjectId> = match ids {
-            Some(ids) => ids.iter().flat_map(|&id| doc.subtree(id)).collect(),
+            Some(ids) => doc.subtrees(ids),
             None => doc.objects().iter().map(|o| o.id).collect(),
         };
         // An operand's own children are hidden together with it.
-        let hidden: HashSet<ObjectId> = operands.keys().flat_map(|&id| doc.subtree(id)).collect();
+        let hidden = doc.subtrees(&operands.keys().copied().collect::<Vec<_>>());
         objects.retain(|id| doc.is_shown(*id) && !hidden.contains(id));
         if !objects.iter().any(|&id| doc.get(id).is_some_and(|o| !o.is_group())) {
             return Err("there is nothing visible to export".into());
@@ -109,12 +133,4 @@ fn triangles_by_swatch(evaluated: &Evaluated) -> BTreeMap<u16, Vec<(usize, [u32;
         list.extend(triangulate(&evaluated.mesh, &face.verts).into_iter().map(|t| (i, t)));
     }
     out
-}
-
-fn evaluate(doc: &Document, evaluator: &mut Evaluator, id: ObjectId) -> Result<std::sync::Arc<Evaluated>, String> {
-    let evaluated = evaluator.object(doc, id);
-    match &evaluated.error {
-        Some(e) => Err(format!("'{}': {e}", doc.require(id)?.name)),
-        None => Ok(evaluated),
-    }
 }

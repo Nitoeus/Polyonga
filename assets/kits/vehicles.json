@@ -1,5 +1,6 @@
 {
   "id": "vehicles",
+  "version": 2,
   "name": { "en": "Vehicles", "tr": "Araçlar" },
   "parts": [
     {

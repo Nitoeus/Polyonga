@@ -18,7 +18,7 @@ pub enum Handle {
     Axis(usize),
     /// Moving in the plane across an axis.
     Plane(usize),
-    /// Scaling in all directions.
+    /// Scaling in all directions, or moving freely as seen on the screen.
     Center,
 }
 
@@ -28,6 +28,8 @@ pub struct Gizmo {
     pub origin: Vec3,
     /// Directions of the handles. Scaling follows the object, the rest follows the world.
     pub axes: [Vec3; 3],
+    /// The middle moves in all directions.
+    pub is_free: bool,
 }
 
 /// Snap steps; `None` moves freely.
@@ -45,7 +47,20 @@ fn snap(value: f32, step: Option<f32>) -> f32 {
 impl Gizmo {
     pub fn new(tool: Tool, origin: Vec3, rotation: Quat) -> Self {
         let rotation = if tool == Tool::Scale { rotation } else { Quat::IDENTITY };
-        Self { tool, origin, axes: [Vec3::X, Vec3::Y, Vec3::Z].map(|a| rotation * a) }
+        Self { tool, origin, axes: [Vec3::X, Vec3::Y, Vec3::Z].map(|a| rotation * a), is_free: false }
+    }
+
+    fn has_center(&self) -> bool {
+        self.tool == Tool::Scale || (self.tool == Tool::Move && self.is_free)
+    }
+
+    /// Directions a handle moves along; none when it can go anywhere.
+    pub fn ways(&self, handle: Handle) -> Vec<Vec3> {
+        match handle {
+            Handle::Axis(a) => vec![self.axes[a]],
+            Handle::Plane(a) => vec![self.axes[(a + 1) % 3], self.axes[(a + 2) % 3]],
+            Handle::Center => Vec::new(),
+        }
     }
 
     fn length(&self, view: &View) -> f32 {
@@ -86,7 +101,7 @@ impl Gizmo {
                 (0..3).find(near).map(Handle::Axis)
             }
             Tool::Move | Tool::Scale => {
-                if self.tool == Tool::Scale && pos.distance(center) < REACH * 1.4 {
+                if self.has_center() && pos.distance(center) < REACH * 1.4 {
                     return Some(Handle::Center);
                 }
                 if self.tool == Tool::Move {
@@ -143,7 +158,7 @@ impl Gizmo {
                 }
             }
         }
-        if self.tool == Tool::Scale {
+        if self.has_center() {
             let fill = if active == Some(Handle::Center) { theme.selected } else { Color32::WHITE };
             painter.circle_filled(center, 7.0, fill);
         } else {
@@ -158,6 +173,7 @@ impl Gizmo {
         match (self.tool, handle) {
             (Tool::Rotate, Handle::Axis(a)) | (_, Handle::Plane(a)) => ray.hit_plane(self.origin, self.axes[a]),
             (_, Handle::Axis(a)) => Some(self.origin + self.axes[a] * ray.closest_on_line(self.origin, self.axes[a])?),
+            (Tool::Move, Handle::Center) => ray.hit_plane(self.origin, view.camera.backward()),
             (_, Handle::Center) => {
                 let up = view.project(self.origin)?.y - pos.y;
                 Some(self.origin + Vec3::Y * up * view.unit(self.origin))

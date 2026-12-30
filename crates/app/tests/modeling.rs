@@ -7,12 +7,12 @@ use eframe::egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::kittest::Queryable;
 use glam::Vec3;
 use polyonga::actions::Action;
-use polyonga::editor::{LeftTab, Tool};
+use polyonga::editor::Tool;
 use polyonga::mesh_edit::Element;
 use polyonga_core::geometry::{BooleanOp, Shape};
 
 fn shapes_tab(ui: &mut Ui) {
-    ui.state_mut().editor.left_tab = LeftTab::Shapes;
+    show_shapes(ui);
     ui.run();
 }
 

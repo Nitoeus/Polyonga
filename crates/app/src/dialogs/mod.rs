@@ -2,19 +2,24 @@
 
 pub mod ai;
 mod help;
+mod recover;
+pub mod search;
 mod settings;
 
 use crate::editor::Editor;
 use crate::files::FileTask;
+use crate::model_export::ModelDialog;
 use crate::picture::PictureDialog;
-use crate::recovery::Recovery;
+use crate::recovery::{Offer, Recovery};
 use crate::theme::Theme;
 use crate::updater::Updater;
 use crate::widgets::{primary_button, row, text_field};
+use crate::workspace::Workspace;
 use ai::AiDialog;
 use eframe::egui::{self, Align, Button, Id, Layout, Modal, RichText, Ui, vec2};
-use polyonga_core::{Document, Session};
+use polyonga_core::{Document, Example, Session};
 use polyonga_render::Renderer;
+use search::Search;
 use std::path::PathBuf;
 
 /// What happens after the open project was saved or given up.
@@ -23,6 +28,7 @@ pub enum Next {
     New,
     /// Without a path the user is asked for a file.
     Open(Option<PathBuf>),
+    Example(&'static str),
     Quit,
     /// Close and install a downloaded version.
     Restart,
@@ -30,12 +36,14 @@ pub enum Next {
 
 pub enum Dialog {
     Unsaved(Next),
-    Recover(Box<Document>),
+    Recover(Box<Offer>),
     SavePart { kit: String, name: String },
     Picture(Box<PictureDialog>),
+    Model(Box<ModelDialog>),
     Settings,
     Ai(Box<AiDialog>),
     Help,
+    Search(Search),
 }
 
 impl Editor {
@@ -58,11 +66,30 @@ impl Editor {
                 self.reset_modes();
                 self.frame(session);
             }
+            Next::Example(id) => {
+                let result = self.open_example(session, id);
+                self.report(result);
+            }
             Next::Open(None) => self.files.push(FileTask::Open),
             Next::Open(Some(path)) => self.files.push(FileTask::OpenPath(path)),
             Next::Quit => self.exit = Some(false),
             Next::Restart => self.exit = Some(true),
         }
+    }
+}
+
+impl Editor {
+    fn open_example(&mut self, session: &mut Session, id: &str) -> Result<(), String> {
+        let example = Example::find(id)?;
+        session.open(example.build(&self.library, self.settings.lang)?, None);
+        self.reset_modes();
+        let is_moving = example.has_clips();
+        self.enter(if is_moving { Workspace::Animate } else { Workspace::Model });
+        session.selection = session.doc().objects().iter().filter(|o| o.rig.is_some()).map(|o| o.id).collect();
+        self.follow_clip(session);
+        self.animating.is_playing = is_moving;
+        self.frame(session);
+        Ok(())
     }
 }
 
@@ -101,17 +128,20 @@ pub fn show(
     let response = Modal::new(Id::unique("dialog")).frame(ed.theme().dialog_frame()).show(ctx, |ui| {
         ui.set_width(match dialog {
             Dialog::Picture(_) => 540.0,
+            Dialog::Model(_) => 640.0,
             Dialog::Ai(_) => 480.0,
             _ => 440.0,
         });
         keep = match &mut dialog {
             Dialog::Unsaved(next) => unsaved(ui, ed, session, next),
-            Dialog::Recover(doc) => recover(ui, ed, session, doc),
+            Dialog::Recover(offer) => recover::show(ui, ed, session, offer),
             Dialog::SavePart { kit, name } => save_part(ui, ed, session, kit, name),
             Dialog::Picture(picture) => picture.show(ui, ed, session, renderer),
+            Dialog::Model(model) => model.show(ui, ed, session, renderer),
             Dialog::Settings => settings::show(ui, ed, updater),
             Dialog::Ai(dialog) => dialog.show(ui, ed),
             Dialog::Help => help::show(ui, ed),
+            Dialog::Search(search) => search.show(ui, ed, session),
         };
     });
     // Recovering needs a decision; everything else can be dismissed.
@@ -129,20 +159,6 @@ fn unsaved(ui: &mut Ui, ed: &mut Editor, session: &mut Session, next: &Next) -> 
         Some(0) => ed.files.push(FileTask::Save(Some(next.clone()))),
         Some(1) => ed.go(session, next.clone()),
         Some(_) => {}
-        None => return true,
-    }
-    false
-}
-
-fn recover(ui: &mut Ui, ed: &mut Editor, session: &mut Session, doc: &Document) -> bool {
-    let (i18n, theme) = (ed.i18n(), ed.theme());
-    ui.heading(i18n.t("recover.title"));
-    ui.label(i18n.t("recover.text"));
-    match buttons(ui, &theme, i18n.t("recover.restore"), &[i18n.t("recover.discard")]) {
-        Some(0) => Recovery::restore(ed, session, doc.clone()),
-        Some(_) => {
-            ed.report(Recovery::discard());
-        }
         None => return true,
     }
     false
@@ -177,6 +193,11 @@ fn save_part(ui: &mut Ui, ed: &mut Editor, session: &Session, kit: &mut String, 
             ed.kit = polyonga_core::library::slug(kit);
             ed.stale_thumbnails = true;
             ed.toasts.info(i18n.t("part.saved"));
+            let doc = session.doc();
+            let mut objects = session.selection.iter().flat_map(|&id| doc.subtree(id)).filter_map(|id| doc.get(id));
+            if objects.any(|o| o.texture.is_some()) {
+                ed.toasts.info(i18n.t("part.no_texture"));
+            }
             false
         }
         Some(_) => false,

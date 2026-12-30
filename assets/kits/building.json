@@ -1,7 +1,31 @@
 {
   "id": "building",
+  "version": 2,
   "name": { "en": "Building", "tr": "Bina" },
   "parts": [
+    {
+      "id": "house", "name": { "en": "Small house", "tr": "Küçük ev" },
+      "objects": [
+        { "name": "base", "shape": { "type": "box", "size": [2.5, 0.2, 2.1] }, "color": "stone" },
+        {
+          "name": "walls", "shape": { "type": "box", "size": [2.3, 1.5, 1.9] }, "position": [0, 0.2, 0], "color": "white",
+          "join": [{ "name": "gable", "shape": { "type": "roof", "size": [1.9, 0.95, 2.3] }, "position": [0, 1.49, 0], "rotation": [0, 90, 0], "color": "white" }]
+        },
+        { "name": "slope_front", "shape": { "type": "box", "size": [2.7, 0.12, 1.58] }, "position": [0, 2.13, 0.55], "rotation": [45, 0, 0], "color": "red" },
+        { "name": "slope_back", "shape": { "type": "box", "size": [2.7, 0.12, 1.58] }, "position": [0, 2.13, -0.55], "rotation": [-45, 0, 0], "color": "red" },
+        { "name": "door_frame", "shape": { "type": "box", "size": [0.62, 1.12, 0.1] }, "position": [-0.5, 0.2, 0.95], "color": "wood_dark" },
+        { "name": "door", "shape": { "type": "box", "size": [0.48, 1.02, 0.14] }, "position": [-0.5, 0.2, 0.95], "color": "wood" },
+        { "name": "knob", "shape": { "type": "icosphere", "radius": 0.035, "detail": 1 }, "centered": true, "position": [-0.33, 0.7, 1.04], "color": "gold" },
+        { "name": "step", "shape": { "type": "box", "size": [0.8, 0.1, 0.3] }, "position": [-0.5, 0, 1.18], "color": "stone_dark" },
+        { "name": "window_frame", "shape": { "type": "box", "size": [0.66, 0.66, 0.1] }, "position": [0.5, 0.72, 0.95], "color": "wood_dark" },
+        { "name": "window", "shape": { "type": "box", "size": [0.52, 0.52, 0.12] }, "position": [0.5, 0.79, 0.95], "color": "glass" },
+        { "name": "window_bar", "shape": { "type": "box", "size": [0.05, 0.52, 0.14] }, "position": [0.5, 0.79, 0.95], "color": "wood_dark" },
+        { "name": "side_window_frame", "shape": { "type": "box", "size": [0.1, 0.66, 0.66] }, "position": [1.15, 0.72, 0], "color": "wood_dark" },
+        { "name": "side_window", "shape": { "type": "box", "size": [0.12, 0.52, 0.52] }, "position": [1.15, 0.79, 0], "color": "glass" },
+        { "name": "chimney", "shape": { "type": "box", "size": [0.3, 1.0, 0.3] }, "position": [0.7, 2.0, -0.45], "color": "brick" },
+        { "name": "chimney_cap", "shape": { "type": "box", "size": [0.4, 0.1, 0.4] }, "position": [0.7, 3.0, -0.45], "color": "stone_dark" }
+      ]
+    },
     {
       "id": "wall", "name": { "en": "Wall", "tr": "Duvar" },
       "objects": [
@@ -90,29 +114,6 @@
           "position": [-0.8, 0, 0], "color": "white", "modifiers": [{ "type": "array", "count": 5, "offset": [0.4, 0, 0] }]
         },
         { "name": "rails", "shape": { "type": "box", "size": [2, 0.1, 0.06] }, "position": [0, 0.2, -0.06], "color": "light_gray", "modifiers": [{ "type": "array", "count": 2, "offset": [0, 0.36, 0] }] }
-      ]
-    },
-    {
-      "id": "house", "name": { "en": "Small house", "tr": "Küçük ev" },
-      "objects": [
-        { "name": "base", "shape": { "type": "box", "size": [2.5, 0.2, 2.1] }, "color": "stone" },
-        {
-          "name": "walls", "shape": { "type": "box", "size": [2.3, 1.5, 1.9] }, "position": [0, 0.2, 0], "color": "white",
-          "join": [{ "name": "gable", "shape": { "type": "roof", "size": [1.9, 0.95, 2.3] }, "position": [0, 1.49, 0], "rotation": [0, 90, 0], "color": "white" }]
-        },
-        { "name": "slope_front", "shape": { "type": "box", "size": [2.7, 0.12, 1.58] }, "position": [0, 2.13, 0.55], "rotation": [45, 0, 0], "color": "red" },
-        { "name": "slope_back", "shape": { "type": "box", "size": [2.7, 0.12, 1.58] }, "position": [0, 2.13, -0.55], "rotation": [-45, 0, 0], "color": "red" },
-        { "name": "door_frame", "shape": { "type": "box", "size": [0.62, 1.12, 0.1] }, "position": [-0.5, 0.2, 0.95], "color": "wood_dark" },
-        { "name": "door", "shape": { "type": "box", "size": [0.48, 1.02, 0.14] }, "position": [-0.5, 0.2, 0.95], "color": "wood" },
-        { "name": "knob", "shape": { "type": "icosphere", "radius": 0.035, "detail": 1 }, "centered": true, "position": [-0.33, 0.7, 1.04], "color": "gold" },
-        { "name": "step", "shape": { "type": "box", "size": [0.8, 0.1, 0.3] }, "position": [-0.5, 0, 1.18], "color": "stone_dark" },
-        { "name": "window_frame", "shape": { "type": "box", "size": [0.66, 0.66, 0.1] }, "position": [0.5, 0.72, 0.95], "color": "wood_dark" },
-        { "name": "window", "shape": { "type": "box", "size": [0.52, 0.52, 0.12] }, "position": [0.5, 0.79, 0.95], "color": "glass" },
-        { "name": "window_bar", "shape": { "type": "box", "size": [0.05, 0.52, 0.14] }, "position": [0.5, 0.79, 0.95], "color": "wood_dark" },
-        { "name": "side_window_frame", "shape": { "type": "box", "size": [0.1, 0.66, 0.66] }, "position": [1.15, 0.72, 0], "color": "wood_dark" },
-        { "name": "side_window", "shape": { "type": "box", "size": [0.12, 0.52, 0.52] }, "position": [1.15, 0.79, 0], "color": "glass" },
-        { "name": "chimney", "shape": { "type": "box", "size": [0.3, 1.0, 0.3] }, "position": [0.7, 2.0, -0.45], "color": "brick" },
-        { "name": "chimney_cap", "shape": { "type": "box", "size": [0.4, 0.1, 0.4] }, "position": [0.7, 3.0, -0.45], "color": "stone_dark" }
       ]
     }
   ]

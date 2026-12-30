@@ -2,7 +2,7 @@
 
 use crate::editor::Editor;
 use crate::theme::PANEL_RADIUS;
-use crate::widgets::{name, primary_button};
+use crate::widgets::{name, tint_button};
 use eframe::egui::{Align, Frame, Id, Key, Label, Layout, Modifiers, RichText, ScrollArea, Stroke, TextEdit, Ui, vec2};
 use polyonga_core::Session;
 
@@ -37,7 +37,7 @@ pub fn show(ui: &mut Ui, ed: &Editor, session: &Session, input: &mut String, is_
                 }
                 ui.spinner();
             } else {
-                let send = ui.add_enabled_ui(is_ready, |ui| primary_button(ui, &theme, i18n.t("chat.send")));
+                let send = ui.add_enabled_ui(is_ready, |ui| ui.add(tint_button(&theme, i18n.t("chat.send"))));
                 if send.inner.clicked() {
                     wish = Some(Wish::Send);
                 }

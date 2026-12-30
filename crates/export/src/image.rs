@@ -1,42 +1,46 @@
-/// RGBA image with straight alpha, 8 bits per channel.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex, PoisonError};
+
+pub use polyonga_core::image::Image;
+use polyonga_core::image::{encoder, failed};
+
+/// Bytes that can still be read after the encoder is gone.
+#[derive(Clone, Default)]
+struct Shared(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Shared {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
-impl Image {
-    pub fn new(width: u32, height: u32) -> Self {
-        Self { width, height, rgba: vec![0; (width * height * 4) as usize] }
+/// Animated PNG that repeats forever. Programs without animation show its first picture.
+pub struct Animation {
+    writer: png::Writer<Shared>,
+    out: Shared,
+}
+
+impl Animation {
+    pub fn new(size: [u32; 2], frames: u32, per_second: u16) -> Result<Self, String> {
+        let out = Shared::default();
+        let mut encoder = encoder(out.clone(), size[0], size[1]);
+        encoder.set_animated(frames, 0).map_err(failed)?;
+        encoder.validate_sequence(true);
+        encoder.set_frame_delay(1, per_second).map_err(failed)?;
+        Ok(Self { writer: encoder.write_header().map_err(failed)?, out })
     }
 
-    /// Places equally sized images side by side.
-    pub fn strip(images: &[Image]) -> Result<Self, String> {
-        let first = images.first().ok_or("no images to join")?;
-        let (w, h) = (first.width, first.height);
-        if images.iter().any(|i| (i.width, i.height) != (w, h)) {
-            return Err("sprite frames differ in size".into());
-        }
-        let mut out = Self::new(w * images.len() as u32, h);
-        let row = (w * 4) as usize;
-        for (i, image) in images.iter().enumerate() {
-            for y in 0..h as usize {
-                let to = y * row * images.len() + i * row;
-                out.rgba[to..to + row].copy_from_slice(&image.rgba[y * row..(y + 1) * row]);
-            }
-        }
-        Ok(out)
+    pub fn add(&mut self, rgba: &[u8]) -> Result<(), String> {
+        self.writer.write_image_data(rgba).map_err(failed)
     }
 
-    pub fn to_png(&self) -> Result<Vec<u8>, String> {
-        let mut out = Vec::new();
-        let mut encoder = png::Encoder::new(&mut out, self.width, self.height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().map_err(|e| format!("could not encode the image: {e}"))?;
-        writer.write_image_data(&self.rgba).map_err(|e| format!("could not encode the image: {e}"))?;
-        writer.finish().map_err(|e| format!("could not encode the image: {e}"))?;
-        Ok(out)
+    /// The finished file; fails when pictures are missing.
+    pub fn finish(self) -> Result<Vec<u8>, String> {
+        self.writer.finish().map_err(failed)?;
+        Ok(std::mem::take(&mut *self.out.0.lock().unwrap_or_else(PoisonError::into_inner)))
     }
 }

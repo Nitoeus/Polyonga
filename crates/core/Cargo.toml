@@ -13,6 +13,8 @@ workspace = true
 
 [dependencies]
 polyonga-geometry.workspace = true
+base64.workspace = true
 glam.workspace = true
+png.workspace = true
 serde.workspace = true
 serde_json.workspace = true

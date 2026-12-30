@@ -33,7 +33,7 @@ pub struct Turn {
     pub is_declined: bool,
 }
 
-/// Leaves out what some services do not accept in a schema.
+/// Leaves out what some services do not accept in a schema, and names every type.
 fn simplify(schema: &mut Value) {
     match schema {
         Value::Object(map) => {
@@ -41,6 +41,9 @@ fn simplify(schema: &mut Value) {
             if let Some(Value::Array(types)) = map.get("type") {
                 let main = types.iter().find(|t| *t != "null").cloned();
                 map.insert("type".into(), main.unwrap_or_else(|| json!("string")));
+            }
+            if matches!(map.get("enum"), Some(Value::Array(_))) && !map.contains_key("type") {
+                map.insert("type".into(), json!("string"));
             }
             map.values_mut().for_each(simplify);
         }
@@ -72,9 +75,10 @@ impl Dialect {
     }
 
     pub fn tools(self) -> Value {
-        let tools = definitions().into_iter().filter(|d| !d.uses_files).map(|mut def| {
-            simplify(&mut def.input);
-            let mut tool = json!({ "name": def.name, "description": def.description, "parameters": def.input });
+        let tools = definitions().into_iter().filter(|d| !d.uses_files).map(|def| {
+            let (description, mut input) = def.announced();
+            simplify(&mut input);
+            let mut tool = json!({ "name": def.name, "description": description, "parameters": input });
             match self {
                 Self::ChatCompletions => json!({ "type": "function", "function": tool }),
                 Self::Responses => {

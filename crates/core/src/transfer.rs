@@ -43,10 +43,10 @@ impl Document {
         }
         let wanted: HashSet<ObjectId> = roots.iter().flat_map(|&id| out.subtree(id)).collect();
         out.objects.retain(|o| wanted.contains(&o.id));
-        Ok(out)
+        Ok(out.without_unused_images())
     }
 
-    /// Adds every object of another project with its colors; returns the new top-level ids.
+    /// Adds every object of another project with its colors and pictures; returns the new top-level ids.
     pub fn merge(&mut self, other: &Document) -> Result<Vec<ObjectId>, String> {
         let mut roots = Vec::new();
         let mut copies: HashMap<ObjectId, ObjectId> = HashMap::new();
@@ -63,6 +63,7 @@ impl Document {
                     colors.insert(swatch, new);
                     Ok(new)
                 })?;
+                self.adopt_texture(&mut copy, other);
                 copies.insert(old, self.add(copy)?);
             }
             roots.push(copies[&root.id]);

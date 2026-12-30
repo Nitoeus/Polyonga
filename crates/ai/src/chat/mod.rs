@@ -23,7 +23,7 @@ const SYSTEM: &str = "You are the modeling assistant inside Polyonga, a low poly
 project the user has open; they see every change live and can undo or edit it by hand. Call get_catalog before your \
 first model and get_scene when you need to know what is there. Build models from several simple, named shapes, put \
 the parts of one thing into one group, use palette colors, and place new things next to existing ones unless asked \
-otherwise. Check your work with render_preview from more than one side and fix what looks wrong. Only change what \
+otherwise. Check your work with render_preview, which shows several sides, and fix what looks wrong. Only change what \
 the user asked for. Answer in the user's language, in one to three short sentences without technical details.";
 
 fn turn_limit() -> String {

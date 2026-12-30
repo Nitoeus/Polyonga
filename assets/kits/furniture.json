@@ -1,5 +1,6 @@
 {
   "id": "furniture",
+  "version": 2,
   "name": { "en": "Furniture", "tr": "Mobilya" },
   "parts": [
     {

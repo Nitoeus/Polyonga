@@ -1,44 +1,28 @@
-//! Keyboard shortcuts.
+//! Keyboard shortcuts. Most of them come from the list of commands.
 
 use crate::actions::Action;
-use crate::editor::{Editor, Tool};
-use crate::mesh_edit::Element;
-use eframe::egui::{Context, Event, Key, KeyboardShortcut, Modifiers};
+use crate::commands::{COMMANDS, Command, SEARCH};
+use crate::editor::Editor;
+use crate::workspace::Workspace;
+use eframe::egui::{Context, Event, FocusDirection, Key, KeyboardShortcut, Modifiers, Popup};
 use glam::Vec3;
-use polyonga_core::geometry::MeshOp;
+use polyonga_core::Session;
 
-const CTRL: Modifiers = Modifiers::COMMAND;
-const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+const REDO_ALT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
 
-/// Shortcuts with a modifier, also shown in the menus.
-pub const NEW: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::N);
-pub const OPEN: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::O);
-pub const SAVE: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::S);
-pub const SAVE_AS: KeyboardShortcut = KeyboardShortcut::new(CTRL_SHIFT, Key::S);
-pub const UNDO: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::Z);
-pub const REDO: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::Y);
-const REDO_ALT: KeyboardShortcut = KeyboardShortcut::new(CTRL_SHIFT, Key::Z);
-pub const DUPLICATE: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::D);
-pub const GROUP: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::G);
-pub const UNGROUP: KeyboardShortcut = KeyboardShortcut::new(CTRL_SHIFT, Key::G);
-pub const SELECT_ALL: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::A);
-pub const COPY: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::C);
-pub const CUT: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::X);
-pub const PASTE: KeyboardShortcut = KeyboardShortcut::new(CTRL, Key::V);
-pub const DELETE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Delete);
-pub const FRAME: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F);
-pub const EDIT_MESH: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Tab);
-pub const FRONT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Num1);
-pub const RIGHT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Num3);
-pub const TOP: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Num7);
-
-pub fn run(ctx: &Context, ed: &mut Editor) {
-    if ctx.input_mut(|i| i.consume_shortcut(&SAVE_AS)) {
-        ed.act(Action::SaveAs);
-    } else if ctx.input_mut(|i| i.consume_shortcut(&SAVE)) {
-        ed.act(Action::Save);
+pub fn run(ctx: &Context, ed: &mut Editor, session: &Session) {
+    let on = |shortcut: &KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(shortcut));
+    // Longer combinations first: Ctrl+Shift+S would also match Ctrl+S.
+    for id in ["action.save_as", "action.save"] {
+        run_command(ed, session, Command::get(id), on);
     }
-    if ctx.egui_wants_keyboard_input() || ed.dialog.is_some() || ed.draw2d.is_some() {
+    if ed.dialog.is_some() || ed.draw2d.is_some() {
+        return;
+    }
+    if on(&SEARCH) {
+        ed.act(Action::Search);
+    }
+    if ctx.egui_wants_keyboard_input() {
         return;
     }
     // The system turns these three combinations into events of their own.
@@ -50,30 +34,26 @@ pub fn run(ctx: &Context, ed: &mut Editor) {
             _ => {}
         }
     }
-    let on = |shortcut: KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(&shortcut));
-    // Longer combinations first: Ctrl+Shift+Z would also match Ctrl+Z.
-    let commands = [
-        (REDO_ALT, Action::Redo),
-        (UNGROUP, Action::Ungroup),
-        (NEW, Action::New),
-        (OPEN, Action::Open),
-        (UNDO, Action::Undo),
-        (REDO, Action::Redo),
-        (DUPLICATE, Action::Duplicate),
-        (GROUP, Action::Group),
-        (SELECT_ALL, Action::SelectAll),
-        (DELETE, Action::Delete),
-        (KeyboardShortcut::new(Modifiers::NONE, Key::Backspace), Action::Delete),
-        (FRAME, Action::Frame),
-        (EDIT_MESH, Action::ToggleMeshEdit),
-    ];
-    for (shortcut, action) in commands {
-        if on(shortcut) {
-            ed.act(action);
+    if ctx.input(|i| i.key_pressed(Key::Tab)) {
+        // Tab also moves the focus to a widget, which would then get all the other keys.
+        ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
+    }
+    if on(&REDO_ALT) {
+        ed.act(Action::Redo);
+    }
+    let (long, short): (Vec<&Command>, Vec<&Command>) =
+        COMMANDS.iter().partition(|c| c.shortcut.is_some_and(|s| s.modifiers.shift));
+    for command in long.into_iter().chain(short).filter(|c| !is_event(c.id)) {
+        if !is_blocked(command, ed, session) {
+            run_command(ed, session, command, on);
         }
     }
-    let key = |key: Key| on(KeyboardShortcut::new(Modifiers::NONE, key));
-    if key(Key::Escape) {
+    let key = |key: Key| on(&KeyboardShortcut::new(Modifiers::NONE, key));
+    if key(Key::Backspace) {
+        ed.act(Action::Delete);
+    }
+    // An open menu or list closes first.
+    if !Popup::is_any_open(ctx) && key(Key::Escape) {
         ed.act(Action::Deselect);
     }
     if let Some(placing) = &mut ed.placing {
@@ -82,10 +62,9 @@ pub fn run(ctx: &Context, ed: &mut Editor) {
         }
         return;
     }
-    for (letter, tool) in [Key::Q, Key::W, Key::E, Key::R, Key::B].into_iter().zip(Tool::ALL) {
-        if key(letter) {
-            ed.act(Action::SetTool(tool));
-        }
+    // Arrows step through the frames there, and must not move the model without a clip.
+    if ed.workspace == Workspace::Animate {
+        return;
     }
     for (arrow, direction) in [
         (Key::ArrowLeft, Vec3::NEG_X),
@@ -99,28 +78,33 @@ pub fn run(ctx: &Context, ed: &mut Editor) {
             ed.act(Action::Nudge(direction));
         }
     }
-    if key(Key::Num5) {
-        ed.act(Action::ToggleProjection);
+}
+
+fn run_command(ed: &mut Editor, session: &Session, command: &Command, on: impl Fn(&KeyboardShortcut) -> bool) {
+    if command.shortcut.is_some_and(|s| on(&s)) {
+        let action = (command.action)(ed, session);
+        ed.act(action);
     }
-    if let Some(edit) = &ed.mesh_edit {
-        let faces: Vec<usize> = edit.faces.iter().copied().collect();
-        for (digit, element) in [Key::Num1, Key::Num2, Key::Num3].into_iter().zip(Element::ALL) {
-            if key(digit) {
-                ed.act(Action::SetElement(element));
-            }
+}
+
+fn is_event(id: &str) -> bool {
+    matches!(id, "action.copy" | "action.cut" | "action.paste")
+}
+
+/// Some keys mean something else while a part is placed or a mesh is edited.
+fn is_blocked(command: &Command, ed: &Editor, session: &Session) -> bool {
+    match command.id.split_once('.') {
+        Some(("mesh", name)) => {
+            let is_cutting = ed.mesh_edit.as_ref().is_some_and(|e| e.knife.is_some());
+            let is_other = is_cutting && !name.starts_with("knife");
+            is_other || ed.placing.is_some() || command.needs.missing(ed, session).is_some()
         }
-        if key(Key::X) && !faces.is_empty() {
-            ed.act(Action::Mesh(MeshOp::ExtrudeFaces { faces: faces.clone(), distance: 0.25 }));
+        // Play, step and key belong to the timeline.
+        Some(("anim", _)) => ed.workspace != Workspace::Animate || command.needs.missing(ed, session).is_some(),
+        Some(("tool", _)) => ed.placing.is_some(),
+        Some(("view", name)) if name != "frame" => {
+            ed.placing.is_some() || (ed.mesh_edit.is_some() && name != "orthographic")
         }
-        if key(Key::I) && !faces.is_empty() {
-            ed.act(Action::Mesh(MeshOp::InsetFaces { faces, amount: 0.1 }));
-        }
-    } else {
-        // While a mesh is edited, the digits choose points, edges and faces.
-        for (shortcut, yaw, pitch) in [(FRONT, 0.0, 0.0), (RIGHT, 90.0, 0.0), (TOP, 0.0, 89.0)] {
-            if on(shortcut) {
-                ed.act(Action::Look(yaw, pitch));
-            }
-        }
+        _ => false,
     }
 }

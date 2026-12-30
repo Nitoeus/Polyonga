@@ -1,56 +1,74 @@
 use super::View;
-use super::gizmo::{Gizmo, Handle, Steps};
+use super::drag::{Drag, apply, begin, change, gizmo, is_snapping, snap, steps};
+use super::gizmo::Handle;
+use super::grip::{self, Ball};
+use super::knife;
+use super::measuring;
 use super::paint::paint;
+use super::painting;
+use super::rigging::RigInput;
+use super::sculpting;
 use super::selecting::{click, click_target, hit, select_box};
+use super::snap::{Snap, Target};
 use crate::editor::{Editor, Tool};
-use crate::mesh_edit::transform_verts;
+use crate::settings::SnapTo;
 use crate::theme::Theme;
-use eframe::egui::{CursorIcon, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Ui};
-use glam::{Mat4, Quat, Vec3};
-use polyonga_core::geometry::{Mesh, Shape};
+use eframe::egui::{CursorIcon, Event, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Ui};
+use glam::Vec3;
 use polyonga_core::{ObjectId, Session};
-
-/// What the left mouse button is currently dragging.
-enum Drag {
-    Handle {
-        gizmo: Gizmo,
-        handle: Handle,
-        from: Vec3,
-        start: Start,
-    },
-    /// The object itself, sliding over the ground.
-    Body {
-        from: Vec3,
-        start: Start,
-    },
-    Box {
-        from: Pos2,
-    },
-    Paint,
-}
-
-/// State before the drag. Every frame starts from here, so rounding cannot add up.
-enum Start {
-    Objects(Vec<(ObjectId, Mat4)>),
-    Verts { mesh: Mesh, verts: Vec<u32>, world: Mat4 },
-}
 
 #[derive(Default)]
 pub struct ViewInput {
     drag: Option<Drag>,
+    rig: RigInput,
     hovered_handle: Option<Handle>,
+    is_on_ball: bool,
     pub hovered: Option<ObjectId>,
     pointer: Option<Pos2>,
+    snap: Option<Snap>,
+    /// Places that can be measured, for one state of the scene.
+    measurable: Option<(u64, Snap)>,
+    /// What the pointer snaps to right now.
+    target: Option<Target>,
 }
 
 impl ViewInput {
     pub fn update(&mut self, ui: &Ui, response: &Response, rect: Rect, ed: &mut Editor, session: &mut Session) {
-        self.navigate(ui, response, rect, ed);
+        let uses_wheel = self.turn_ball(ui, response, ed, session);
+        self.navigate(ui, response, rect, ed, !uses_wheel);
         let view = View { rect, camera: ed.camera };
         let modifiers = ui.input(|i| i.modifiers);
         let pos = response.hover_pos().or_else(|| response.interact_pointer_pos());
         self.pointer = pos;
         self.hovered = None;
+        self.target = None;
+        if let Some(mut sculpt) = ed.sculpt.take() {
+            (self.drag, self.hovered_handle, self.is_on_ball) = (None, None, false);
+            let result = sculpting::update(ui, response, &view, pos, &mut sculpt, session, &mut ed.evaluator);
+            ed.sculpt = Some(sculpt);
+            ed.report(result);
+            return;
+        }
+        if let Some(mut painting) = ed.painting.take() {
+            (self.drag, self.hovered_handle, self.is_on_ball) = (None, None, false);
+            let before = painting.color;
+            let result = painting::update(ui, response, &view, pos, &mut painting, session);
+            if painting.color != before {
+                // A picked color of the palette is marked there.
+                let swatches = &session.doc().palette.swatches;
+                let same = swatches.iter().position(|s| s.color == painting.color);
+                ed.swatch = same.map_or(ed.swatch, |i| i as u16);
+            }
+            ed.painting = Some(painting);
+            ed.report(result);
+            return;
+        }
+        if ed.workspace.has_bones() && ed.rig_target(session).is_some() {
+            (self.drag, self.hovered_handle, self.is_on_ball) = (None, None, false);
+            self.rig.update(ui, response, &view, pos, ed, session);
+            return;
+        }
+        self.rig.end(session);
         let Some(pos) = pos else {
             if !response.dragged() {
                 self.drag = None;
@@ -61,13 +79,20 @@ impl ViewInput {
             self.place(response, &view, pos, modifiers, ed, session);
             return;
         }
+        if ed.tool == Tool::Measure {
+            self.measure(ui, response, &view, pos, ed, session);
+            return;
+        }
         let gizmo = if self.drag.is_none() { gizmo(ed, session) } else { None };
         if self.drag.is_none() {
-            self.hovered_handle = gizmo.and_then(|g| g.hit(&view, pos));
+            let ball = Ball::new(ed, session, &view, gizmo.is_some());
+            self.is_on_ball = ball.is_some_and(|b| b.is_hit(&view, pos));
+            self.hovered_handle = gizmo.filter(|_| !self.is_on_ball).and_then(|g| g.hit(&view, pos));
         }
         if response.drag_started_by(PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
             self.drag = begin(&view, origin, gizmo, ed, session, modifiers);
+            self.snap = self.drag.as_ref().and_then(|drag| snap(drag, &view, origin, ed, session));
         }
         self.continue_drag(&view, pos, modifiers, ed, session);
         if response.drag_stopped_by(PointerButton::Primary)
@@ -76,38 +101,65 @@ impl ViewInput {
             if let Some(Drag::Box { from }) = self.drag.take() {
                 select_box(&view, Rect::from_two_pos(from, pos), modifiers.shift, ed, session);
             }
+            self.drag = None;
+            self.snap = None;
+            if let Some(edit) = &mut ed.mesh_edit {
+                edit.forget_weights();
+            }
             session.set_gesture(false);
         }
         if self.drag.is_none() && self.hovered_handle.is_none() && ed.mesh_edit.is_none() {
             self.hovered = hit(&view, pos, ed, session).map(|h| click_target(h.id, session));
         }
-        if response.double_clicked() && ed.mesh_edit.is_none() && ed.tool != Tool::Paint {
+        // Two quick clicks right after another one count as three.
+        let is_double = response.double_clicked() || response.triple_clicked();
+        if is_double && ed.mesh_edit.is_none() && !matches!(ed.tool, Tool::Paint | Tool::Pick) {
             // Reaches into groups.
             if let Some(hit) = hit(&view, pos, ed, session) {
                 session.select(hit.id, false);
             }
-        } else if response.clicked() && self.hovered_handle.is_none() {
+        } else if response.clicked() && self.hovered_handle.is_none() && !self.is_on_ball {
             click(&view, pos, modifiers, ed, session);
         }
-        if self.hovered_handle.is_some() || matches!(self.drag, Some(Drag::Handle { .. } | Drag::Body { .. })) {
+        let is_moving = matches!(self.drag, Some(Drag::Handle { .. } | Drag::Body { .. } | Drag::Grip { .. }));
+        if self.hovered_handle.is_some() || self.is_on_ball || is_moving {
             ui.ctx().set_cursor_icon(CursorIcon::Grab);
-        } else if ed.tool == Tool::Paint {
+        } else if matches!(ed.tool, Tool::Paint | Tool::Pick) {
             ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
         }
     }
 
+    /// The wheel changes the number of rounds while the pointer is on the ball.
+    fn turn_ball(&self, ui: &Ui, response: &Response, ed: &mut Editor, session: &mut Session) -> bool {
+        let adjust = ed.mesh_edit.as_mut().and_then(|e| e.adjust.as_mut());
+        if !self.is_on_ball || !response.contains_pointer() || adjust.is_none_or(|a| a.rounds().is_none()) {
+            return false;
+        }
+        let turns: i32 = ui.input(|i| {
+            let turn = |e: &Event| match e {
+                Event::MouseWheel { delta, .. } if delta.y != 0.0 => delta.y.signum() as i32,
+                _ => 0,
+            };
+            i.events.iter().map(turn).sum()
+        });
+        if turns != 0 {
+            grip::change(ed, session, None, turns);
+        }
+        true
+    }
+
     /// Right button orbits, middle button or shift pans, wheel zooms.
-    fn navigate(&mut self, ui: &Ui, response: &Response, rect: Rect, ed: &mut Editor) {
+    fn navigate(&mut self, ui: &Ui, response: &Response, rect: Rect, ed: &mut Editor, can_zoom: bool) {
         let delta = response.drag_delta();
         let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
         let secondary = response.dragged_by(PointerButton::Secondary);
-        let orbit = secondary || (alt && response.dragged_by(PointerButton::Primary));
+        let orbit = secondary || (alt && ed.painting.is_none() && response.dragged_by(PointerButton::Primary));
         if response.dragged_by(PointerButton::Middle) || (secondary && shift) {
             ed.camera.pan(glam::Vec2::new(delta.x, delta.y) / rect.height());
         } else if orbit {
             ed.camera.orbit(glam::Vec2::new(delta.x, delta.y) * 0.008);
         }
-        if response.contains_pointer() {
+        if can_zoom && response.contains_pointer() {
             let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
             if scroll != 0.0 || zoom != 1.0 {
                 ed.camera.zoom((-scroll * 0.0022).exp() / zoom);
@@ -132,33 +184,53 @@ impl ViewInput {
     }
 
     fn continue_drag(&mut self, view: &View, pos: Pos2, keys: Modifiers, ed: &mut Editor, session: &mut Session) {
-        let steps = steps(ed, keys);
-        let (change, start) = match &self.drag {
-            Some(Drag::Handle { gizmo, handle, from, start }) => {
-                let Some(to) = gizmo.grab(*handle, view, pos) else { return };
-                (gizmo.change(*handle, view, *from, to, steps), start)
-            }
-            Some(Drag::Body { from, start }) => {
-                let Some(to) = view.ray(pos).hit_plane(*from, Vec3::Y) else { return };
-                let snap = |v: f32| steps.length.map_or(v, |s| (v / s).round() * s);
-                let offset = to - *from;
-                (Mat4::from_translation(Vec3::new(snap(offset.x), 0.0, snap(offset.z))), start)
+        match &self.drag {
+            Some(Drag::Handle { .. } | Drag::Body { .. }) => self.move_things(view, pos, keys, ed, session),
+            Some(Drag::Grip { ball, from }) => {
+                if let Some(amount) = ball.drag(view, *from, pos)
+                    && !grip::change(ed, session, Some(amount), 0)
+                {
+                    self.drag = None;
+                }
             }
             Some(Drag::Paint) => {
                 session.set_gesture(true);
                 paint(view, pos, false, ed, session);
-                return;
             }
-            Some(Drag::Box { .. }) | None => return,
-        };
+            Some(Drag::Box { .. }) | None => {}
+        }
+    }
+
+    fn move_things(&mut self, view: &View, pos: Pos2, keys: Modifiers, ed: &mut Editor, session: &mut Session) {
+        let Some(drag @ (Drag::Handle { start, .. } | Drag::Body { start, .. })) = &self.drag else { return };
+        let to = ed.settings.snap_to;
+        let target = self.snap.as_mut().filter(|_| is_snapping(ed, keys)).and_then(|s| s.find(view, pos, to));
+        let found = self.snap.as_ref().zip(target);
+        let Some((change, is_on_target)) = change(drag, view, pos, steps(ed, keys), found) else { return };
+        self.target = target.filter(|_| is_on_target);
         session.set_gesture(true);
         let result = apply(change, start, ed, session);
         ed.report(result);
     }
 
+    /// Clicks add places to the measurement. Points and edges attract the pointer.
+    fn measure(&mut self, ui: &Ui, r: &Response, view: &View, pos: Pos2, ed: &mut Editor, session: &Session) {
+        (self.drag, self.hovered_handle, self.is_on_ball) = (None, None, false);
+        let shown = ed.scene_count(session);
+        if self.measurable.as_ref().is_none_or(|(known, _)| *known != shown) {
+            self.measurable = Some((shown, Snap::scene(ed, session)));
+        }
+        let everything = SnapTo { grid: false, points: true, edges: true, faces: true };
+        self.target = self.measurable.as_mut().and_then(|(_, snap)| snap.find(view, pos, everything));
+        if let Some(target) = self.target.filter(|_| r.clicked()) {
+            measuring::add(&mut ed.measured, target.point);
+        }
+        ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+    }
+
     /// Pointer position while nothing is dragged and no handle is below it.
     pub fn free_pointer(&self) -> Option<Pos2> {
-        self.pointer.filter(|_| self.drag.is_none() && self.hovered_handle.is_none())
+        self.pointer.filter(|_| self.drag.is_none() && self.hovered_handle.is_none() && !self.is_on_ball)
     }
 
     pub fn paint(&self, painter: &Painter, view: &View, ed: &mut Editor, session: &Session, theme: &Theme) {
@@ -168,101 +240,29 @@ impl ViewInput {
         if ed.placing.is_some() {
             return;
         }
-        if let Some(gizmo) = gizmo(ed, session) {
+        if ed.workspace.has_bones() {
+            self.rig.paint(painter, view, ed, session);
+            return;
+        }
+        measuring::paint(painter, view, &ed.measured, self.target.map(|t| t.point), theme);
+        if let Some(target) = &self.target {
+            target.paint(painter, view, theme, ed.i18n());
+        }
+        knife::paint(painter, view, self.pointer, ed, session, theme);
+        let gizmo = gizmo(ed, session);
+        if let Some(gizmo) = gizmo {
             let active = match &self.drag {
                 Some(Drag::Handle { handle, .. }) => Some(*handle),
                 _ => self.hovered_handle,
             };
             gizmo.paint(painter, view, active, theme);
         }
-    }
-}
-
-/// Snap steps from the settings. Ctrl switches snapping off while it is held, or on.
-fn steps(ed: &Editor, keys: Modifiers) -> Steps {
-    if ed.settings.snap == keys.command {
-        return Steps::default();
-    }
-    Steps { length: Some(ed.settings.grid), angle: Some(ed.settings.angle), factor: Some(0.1) }
-}
-
-fn gizmo(ed: &mut Editor, session: &Session) -> Option<Gizmo> {
-    if !matches!(ed.tool, Tool::Move | Tool::Rotate | Tool::Scale) {
-        return None;
-    }
-    let doc = session.doc();
-    if let Some(edit) = &ed.mesh_edit {
-        let (_, rotation, _) = doc.world_matrix(edit.id).to_scale_rotation_translation();
-        return Some(Gizmo::new(ed.tool, edit.center(doc)?, rotation));
-    }
-    let ids = doc.top_level(&session.selection);
-    let first = *ids.first()?;
-    if ids.iter().any(|&id| doc.is_locked(id)) {
-        return None;
-    }
-    let (_, rotation, position) = doc.world_matrix(first).to_scale_rotation_translation();
-    let single = ids.len() == 1;
-    let origin = if single && ed.tool != Tool::Rotate { position } else { ed.selection_bounds(session).center() };
-    origin.is_finite().then(|| Gizmo::new(ed.tool, origin, if single { rotation } else { Quat::IDENTITY }))
-}
-
-fn begin(
-    view: &View,
-    pos: Pos2,
-    gizmo: Option<Gizmo>,
-    ed: &mut Editor,
-    session: &mut Session,
-    keys: Modifiers,
-) -> Option<Drag> {
-    if keys.alt {
-        return None;
-    }
-    if let Some(gizmo) = gizmo
-        && let Some(handle) = gizmo.hit(view, pos)
-        && let Some(from) = gizmo.grab(handle, view, pos)
-        && let Some(start) = start(ed, session)
-    {
-        return Some(Drag::Handle { gizmo, handle, from, start });
-    }
-    if ed.tool == Tool::Paint {
-        return Some(Drag::Paint);
-    }
-    if ed.mesh_edit.is_none()
-        && ed.tool == Tool::Move
-        && !keys.shift
-        && let Some(hit) = hit(view, pos, ed, session)
-    {
-        let target = click_target(hit.id, session);
-        if !session.selection.contains(&target) {
-            session.select(target, false);
-        }
-        return Some(Drag::Body { from: hit.point, start: start(ed, session)? });
-    }
-    Some(Drag::Box { from: pos })
-}
-
-fn start(ed: &Editor, session: &Session) -> Option<Start> {
-    let doc = session.doc();
-    if let Some(edit) = &ed.mesh_edit {
-        let mesh = edit.mesh(doc)?.clone();
-        return Some(Start::Verts { verts: edit.touched(&mesh), world: doc.world_matrix(edit.id), mesh });
-    }
-    let ids = doc.top_level(&session.selection);
-    Some(Start::Objects(ids.into_iter().map(|id| (id, doc.world_matrix(id))).collect()))
-}
-
-fn apply(change: Mat4, start: &Start, ed: &Editor, session: &mut Session) -> Result<(), String> {
-    match start {
-        Start::Objects(objects) => {
-            session.edit(|doc| objects.iter().try_for_each(|&(id, world)| doc.set_world_matrix(id, change * world)))
-        }
-        Start::Verts { mesh, verts, world } => {
-            let Some(edit) = &ed.mesh_edit else { return Ok(()) };
-            let mesh = transform_verts(mesh, verts, *world, change);
-            session.edit(|doc| {
-                doc.get_mut(edit.id)?.shape = Some(Shape::Mesh(mesh));
-                Ok(())
-            })
+        let is_moving = matches!(self.drag, Some(Drag::Handle { .. } | Drag::Box { .. }));
+        if let Some(ball) = Ball::new(ed, session, view, gizmo.is_some()).filter(|_| !is_moving) {
+            let is_active = self.is_on_ball || matches!(self.drag, Some(Drag::Grip { .. }));
+            let adjust = ed.mesh_edit.as_mut().and_then(|e| e.adjust.as_mut());
+            let rounds = adjust.and_then(|a| a.rounds().map(|r| *r.0));
+            ball.paint(painter, view, is_active, theme, ed.i18n(), rounds);
         }
     }
 }

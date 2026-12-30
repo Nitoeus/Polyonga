@@ -1,5 +1,6 @@
 {
   "id": "characters",
+  "version": 2,
   "name": { "en": "Characters", "tr": "Karakterler" },
   "parts": [
     {

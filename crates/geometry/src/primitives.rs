@@ -183,7 +183,7 @@ pub(crate) fn unit_icosphere(detail: u32) -> Mesh {
     triangles.iter().for_each(|t| mesh.push_face(*t, 0));
     for _ in 0..detail {
         let mut middle: HashMap<(u32, u32), u32> = HashMap::new();
-        let mut next = Mesh { positions: mesh.positions.clone(), faces: Vec::new() };
+        let mut next = mesh.without_faces();
         for face in &mesh.faces {
             let [a, b, c] = [face.verts[0], face.verts[1], face.verts[2]];
             let mut mid = |a: u32, b: u32| {
