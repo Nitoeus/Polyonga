@@ -37,7 +37,7 @@
   "export.fbx": "FBX (Unity, Unreal ve Maya için)…",
   "export.fbx_title": "FBX dosyası",
   "export.fbx_any_hint": "Blender, Maya, 3ds Max ve FBX açan diğer her şey için. GLB metal ve camı daha doğru taşır.",
-  "export.fbx_unity_hint": "Unity FBX'i paketsiz açar. İçe aktarma ayarlarındaki Extract Textures resimleri dosyadan çıkarır. Orada adında collision geçen görünmez nesnelere Mesh Collider ekleyin.",
+  "export.fbx_unity_hint": "Unity FBX'i paketsiz açar. Resimler dosyanın yanına PNG olarak kaydedilir; hepsini projenize birlikte koyun. Oradaki içe aktarma ayarlarında Loop Time klibi tekrarlatır; metal, Extract Materials ile çıkarılıp Metallic değeri yükseltilene kadar mat görünür. Adında collision geçen gizli nesnelere Mesh Collider ekleyin.",
   "export.fbx_unreal_hint": "Çarpışma şekilleri, Unreal'ın tanıdığı adlarla yazılır. Resimler ve klipler dosyanın içindedir.",
   "export.fbx_godot_hint": "Godot FBX'i 4.3 sürümünden beri açar, ama ona GLB daha uygundur.",
   "export.obj": "OBJ…",

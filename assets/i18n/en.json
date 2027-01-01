@@ -37,7 +37,7 @@
   "export.fbx": "FBX for Unity, Unreal and Maya…",
   "export.fbx_title": "FBX file",
   "export.fbx_any_hint": "For Blender, Maya, 3ds Max and everything else that opens FBX files. GLB keeps metal and glass more exactly.",
-  "export.fbx_unity_hint": "Unity opens FBX without a package. Extract Textures in the import settings takes the pictures out of the file. Give the invisible objects with collision in their name a Mesh Collider there.",
+  "export.fbx_unity_hint": "Unity opens FBX without a package. The pictures are saved as PNG next to the file; put all of them into your project together. In the import settings there, Loop Time repeats a clip, and metal looks matte until you use Extract Materials and raise Metallic. Give the hidden objects with collision in their name a Mesh Collider.",
   "export.fbx_unreal_hint": "Collision shapes are named so that Unreal finds them. Pictures and clips are in the file.",
   "export.fbx_godot_hint": "Godot opens FBX from version 4.3 on, but GLB suits it better.",
   "export.obj": "OBJ…",

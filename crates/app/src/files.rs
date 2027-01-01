@@ -171,13 +171,13 @@ fn done(ed: &mut Editor, key: &str, path: &Path) {
 
 /// Writes the files of a model.
 pub fn save_model(ed: &mut Editor, package: &Package, path: &Path) -> Result<(), String> {
+    let files = package.files(path)?;
     // The system only asked about the first file.
-    let paths = Package::paths(path, package.options());
-    if let Some(taken) = paths[1..].iter().find(|p| p.exists() && !path.exists()) {
+    if let Some(taken) = polyonga_export::in_the_way(&files) {
         let name = taken.file_name().unwrap_or_default().to_string_lossy();
         return Err(format!("another file is in the way: {name}"));
     }
-    package.write(path)?;
+    polyonga_export::save(&files)?;
     done(ed, "file.exported", path);
     Ok(())
 }

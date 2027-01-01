@@ -338,7 +338,7 @@ Bir şey seçip Düzen menüsünden **Parça olarak kaydet**'e tıklayın. Parç
 | Dışa aktarma | |
 |---|---|
 | GLB | Unity, Unreal Engine, Godot ve Blender için en iyisi; renk, metal, parlama, opaklık, UV, doku, iskelet ve klipler dahil |
-| FBX | Unity, Unreal Engine, Maya, 3ds Max ve Blender için; GLB ile aynı şeyleri taşır, resimler dosyanın içindedir. Pürüz ve metal yalnızca yaklaşıktır |
+| FBX | Unity, Unreal Engine, Maya, 3ds Max ve Blender için; GLB ile aynı şeyleri taşır, resimler dosyanın içindedir, Unity için ayrıca yanında durur. Pürüz ve metal yalnızca yaklaşıktır |
 | OBJ | Eski programlar için; renkler yanındaki `.mtl` dosyasındadır, doku yoktur |
 | STL | 3D baskı için, renksiz. Polyonga'daki bir metre 1000 mm'dir; baskı programında küçültün |
 | Resim veya sprite | Saydam arka planlı PNG; 1, 4, 8 veya 16 yön yan yana |
@@ -373,7 +373,7 @@ Bir şey seçip Düzen menüsünden **Parça olarak kaydet**'e tıklayın. Parç
 | Çarpışma | Görünmez, basit şekiller: kutu veya modeli saran kabuk. Kabuk çukurları ve kapı boşluklarını kapatır; bu yüzden birleşik modelde her parçaya ayrı şekil daha iyidir. İskeletli modellere eklenmez, oyunlar onları kapsülle hareket ettirir |
 
 - **Unity** GLB için glTFast paketini ister. Çarpışma şekillerini kendisi tanımaz: adında `collision` geçen nesnelere **Mesh Collider** ekleyin. Uzak modelleri bir **LOD Group** içine koyun. glTFast bütün klipleri tekrarlar; zıplama gibi bir kez oynayacak klipleri kopyalayıp kopyada **Loop Time**'ı kapatın.
-- **Unity FBX için** paket istemez. İçe aktarma ayarlarındaki **Extract Textures** resimleri dosyadan çıkarır.
+- **Unity FBX için** paket istemez. Resimler dosyanın yanına `ad_resim.png` olarak kaydedilir ve Unity onları orada bulur; bütün dosyaları projenize birlikte koyun. Yeniden dışa aktarınca resimler de yenilenir, ama elle değiştirilmiş olanın üzerine yazılmaz; modelin artık kullanmadıkları siz silene kadar kalır. İçe aktarma ayarlarındaki **Loop Time** klibi tekrarlatır. Metal, **Extract Materials** ile çıkarılıp **Metallic** değeri yükseltilene kadar mat görünür. Adında `collision` geçen nesneler gizlidir, yalnızca **Mesh Collider** ister. Klipleri olan bir model önce ilk klibin başındaki duruşla görünür.
 - **Unreal** çarpışma şekillerini `UCX_` ve `UBX_` adlarından tanır (GLB için 5.4 ve sonrası).
 - **Godot** çarpışma şekillerini `-convcolonly` adlarından tanır, `-loop` ile biten klipleri tekrarlar ve uzak modelleri kendisi üretir. FBX'i 4.3 sürümünden beri açar.
 - **Blender**, yeni okuyucusuyla FBX dosyalarındaki saydam renkleri dolu gösterir; GLB bunları korur.

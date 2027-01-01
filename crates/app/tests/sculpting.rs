@@ -157,6 +157,9 @@ fn an_unfinished_stroke_can_be_given_up() {
     let (before, count) = (mesh(&ui), ui.state().shared.lock().revision());
     ui.hover_at(in_view(&ui, 0.1, 0.9));
     ui.run();
+    // Messages go away by themselves, on a slow computer between the two pictures.
+    ui.state_mut().editor.toasts = Default::default();
+    ui.run();
     let clean = ui.render().unwrap();
     let from = in_view(&ui, 0.5, 0.5);
     ui.hover_at(from);
@@ -172,6 +175,7 @@ fn an_unfinished_stroke_can_be_given_up() {
     assert_eq!((mesh(&ui), ui.state().shared.lock().revision()), (before, count));
     act(&mut ui, Action::ToggleSculpt);
     ui.hover_at(in_view(&ui, 0.1, 0.9));
+    ui.state_mut().editor.toasts = Default::default();
     ui.run();
     let again = ui.render().unwrap();
     let far = |a: &[u8], b: &[u8]| a.iter().zip(b).any(|(a, b)| a.abs_diff(*b) > 6);

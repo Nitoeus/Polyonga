@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::fbx::{Fbx, Value};
+use common::fbx::{Fbx, Node, Value};
 use common::models::{compare_triangles, fbx_file, person, shown};
-use glam::{Mat4, Quat, Vec3, vec3};
+use glam::{DVec3, Mat4, Quat, Vec3, vec3};
 use polyonga_core::clip::Key;
 use polyonga_core::geometry::Shape;
 use polyonga_core::image::Image;
@@ -179,6 +179,27 @@ fn collisions_and_clips_have_names_that_engines_know() {
     assert_eq!([Fbx::name(models[0].1), Fbx::name(models[1].1)], ["stone_wall", "UCX_stone_wall_00"]);
     let hidden = file.below(models[1].0, "Material")[0].1;
     assert_eq!((Fbx::name(hidden), &hidden.setting("Opacity")[..]), ("collision", &[0.0][..]));
+    let is_hidden = |model: &Node| {
+        let settings = &model.child("Properties70").children;
+        settings.iter().any(|s| s.text(0) == "Visibility" && model.setting("Visibility") == [0.0])
+    };
+    assert!(models.iter().all(|m| !is_hidden(m.1)), "Unreal knows them by their names");
+
+    // Unity only leaves out what the file hides, and complains about surfaces without normals.
+    let file = fbx_file(&doc, Options { merge: false, ..Options::preset(Engine::Unity) });
+    let models = file.all("Model");
+    assert_eq!(Fbx::name(models[1].1), "stone_wall_collision_00");
+    assert_eq!([is_hidden(models[0].1), is_hidden(models[1].1)], [false, true]);
+    let hull = file.below(models[1].0, "Geometry")[0].1;
+    let points: Vec<DVec3> = hull.child("Vertices").list().chunks(3).map(DVec3::from_slice).collect();
+    let normals = hull.child("LayerElementNormal").child("Normals").list();
+    let corners = hull.child("PolygonVertexIndex").list();
+    assert_eq!(normals.len(), corners.len() * 3);
+    let middle = points.iter().sum::<DVec3>() / points.len() as f64;
+    for (&corner, normal) in corners.iter().zip(normals.chunks(3)) {
+        let point = points[if corner < 0.0 { -corner - 1.0 } else { corner } as usize];
+        assert!((point - middle).dot(DVec3::from_slice(normal)) > 0.0, "a side looks inwards");
+    }
 
     let file = fbx_file(&person(Vec3::ONE).0, Options::preset(Engine::Godot));
     let clips: Vec<&str> = file.all("AnimationStack").iter().map(|s| Fbx::name(s.1)).collect();

@@ -4,15 +4,54 @@ use polyonga_core::image::Image;
 use polyonga_core::palette::Rgb;
 use polyonga_core::{Cover, Swatch};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// Most letters of a picture's own name in the name of its file, and of the whole name, which
+/// systems limit.
+const MAX_NAME: usize = 60;
+const MAX_LENGTH: usize = 230;
+
+/// Tells files of pictures apart.
+pub(crate) type Key = (usize, Option<u16>);
+
+/// A picture as it is written, with its name without an ending.
+#[derive(Clone)]
+pub(crate) struct Saved {
+    pub name: String,
+    pub png: Vec<u8>,
+}
+
+/// The pictures of a model, which has the same ones in its versions for far away.
+#[derive(Default)]
+pub(crate) struct Pictures {
+    /// Name of the model, which the names of all pictures begin with.
+    pub model: String,
+    pub saved: BTreeMap<Key, Saved>,
+}
+
+impl Pictures {
+    pub fn of(model: &str) -> Self {
+        Self { model: model.to_owned(), saved: BTreeMap::new() }
+    }
+
+    /// A name that every system and program takes. Others can have the same.
+    pub fn name(&self, cover: &Cover) -> String {
+        let name = &cover.picture.name;
+        let room = MAX_LENGTH.saturating_sub(self.model.chars().count()).clamp(1, MAX_NAME);
+        let own: String = name.strip_suffix(".png").unwrap_or(name).chars().take(room).collect();
+        let is_fine = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+        format!("{}_{own}", self.model).chars().map(|c| if is_fine(c) { c } else { '_' }).collect()
+    }
+}
 
 /// Tells pictures apart. Paint that was moved to another surface still has its old number.
 pub(crate) fn address(cover: &Cover) -> usize {
     Arc::as_ptr(&cover.picture) as usize
 }
 
-/// Tells files of pictures apart: those that are see-through get one for every color below them.
-pub(crate) fn key(cover: &Cover, swatch: u16) -> (usize, Option<u16>) {
+/// Pictures that are see-through get a file for every color below them.
+pub(crate) fn key(cover: &Cover, swatch: u16) -> Key {
     (address(cover), (!cover.picture.image.is_opaque()).then_some(swatch))
 }
 

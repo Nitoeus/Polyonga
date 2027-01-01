@@ -10,9 +10,10 @@ use polyonga::dialogs::{Dialog, Next};
 use polyonga::files;
 use polyonga::picture::PictureDialog;
 use polyonga::recovery::Recovery;
-use polyonga_core::Object;
 use polyonga_core::geometry::Shape;
-use polyonga_export::{Engine, Options};
+use polyonga_core::image::Image;
+use polyonga_core::{Object, Pattern, Texture};
+use polyonga_export::{Engine, Options, Package};
 
 fn add(ui: &mut Ui, name: &str) {
     let object = Object::new(name, Some(Shape::all().remove(0)));
@@ -140,7 +141,7 @@ fn exports_the_same_as_fbx() {
     click(&mut ui, "FBX for Unity, Unreal and Maya…");
     ui.get_by_label("FBX file");
     click(&mut ui, "Unity");
-    ui.get_by_label_contains("Extract Textures");
+    ui.get_by_label_contains("next to the file");
     click(&mut ui, "LOD1");
     shot(&mut ui, "export_fbx");
     let dialog = ui.state_mut().editor.dialog.take();
@@ -151,6 +152,37 @@ fn exports_the_same_as_fbx() {
         let file = std::fs::read(data_dir().join(name)).unwrap();
         assert!(file.starts_with(b"Kaydara FBX Binary"), "{name}");
     }
+}
+
+#[test]
+fn pictures_for_unity_do_not_replace_other_files() {
+    let mut ui = open();
+    add(&mut ui, "one");
+    let shared = ui.state().shared.clone();
+    let green = Image { width: 2, height: 2, rgba: [0, 200, 0, 255].repeat(4) };
+    shared
+        .lock()
+        .edit(|doc| {
+            let id = doc.objects()[0].id;
+            doc.unwrap_object(id, Default::default())?;
+            let image = doc.add_image("wall", green.clone());
+            doc.set_texture(id, Some(Texture::new(Pattern::Image(image))))
+        })
+        .unwrap();
+    let package = Package::new(shared.lock().doc(), None, Options::preset(Engine::Unity)).unwrap();
+    let (path, picture) = (data_dir().join("crate.fbx"), data_dir().join("crate_wall.png"));
+    std::fs::write(&picture, "mine").unwrap();
+    let editor = &mut ui.state_mut().editor;
+    assert!(files::save_model(editor, &package, &path).unwrap_err().contains("crate_wall.png"));
+    assert!(!path.exists() && std::fs::read(&picture).unwrap() == b"mine");
+    // The same picture, such as one that Unity took out of an older file, is not in the way.
+    std::fs::write(&picture, green.to_png().unwrap()).unwrap();
+    files::save_model(editor, &package, &path).unwrap();
+    assert!(path.exists());
+    // One that somebody changed since then is not replaced, even together with the model.
+    std::fs::write(&picture, "changed").unwrap();
+    assert!(files::save_model(editor, &package, &path).unwrap_err().contains("crate_wall.png"));
+    assert_eq!(std::fs::read(&picture).unwrap(), b"changed");
 }
 
 #[test]

@@ -58,6 +58,22 @@ fn shapes_get_uvs_and_a_picture() {
     let pixel = &image.rgba[middle..middle + 4];
     assert!(pixel[1] > pixel[0] * 2, "the red box is green now: {pixel:?}");
 
+    // Unity needs the picture next to an FBX file, and nobody was asked about that one.
+    let game = folder().join("game");
+    if game.exists() {
+        std::fs::remove_dir_all(&game).unwrap();
+    }
+    let model = game.join("box.fbx");
+    let export = json!({ "path": model, "ids": [ids[0]], "engine": "unity", "levels": 1 });
+    let text = tools.call("export_model", export.clone()).unwrap().text;
+    assert!(text.contains(" triangles to ") && text.ends_with("box_green.png"), "{text}");
+    let error = tools.call("export_model", export.clone()).unwrap_err();
+    assert!(error.contains("box.fbx, ") && error.contains("box_green.png already exist; ask"), "{error}");
+    std::fs::remove_file(&model).unwrap();
+    std::fs::remove_file(game.join("box_LOD1.fbx")).unwrap();
+    let error = tools.call("export_model", export).unwrap_err();
+    assert!(error.contains("box_green.png already exists") && !model.exists(), "{error}");
+
     call(&mut tools, "unwrap", json!({ "ids": [ids[0]], "remove": true }));
     assert!(session.lock().doc().get(ids[0]).unwrap().unwrap.is_none());
 

@@ -4,7 +4,7 @@
 use super::Scene;
 use super::node::Node;
 use super::setting::{choice, color, flag, number, text};
-use crate::picture;
+use crate::picture::{self, Saved};
 use polyonga_core::{Cover, Swatch};
 
 /// Name of the places on the pictures.
@@ -83,18 +83,23 @@ impl Scene {
         })
     }
 
-    /// The picture is a part of the file.
+    /// The picture is a part of the file. Every file of a model calls it the same.
     fn texture(&mut self, cover: &Cover, index: u16, swatch: &Swatch) -> Result<i64, String> {
         let key = picture::key(cover, index);
         if let Some(&id) = self.textures.get(&key) {
             return Ok(id);
         }
-        let png = picture::png(cover, swatch)?.into_owned();
-        // Programs save the picture next to the model under this name.
-        let stem = cover.picture.name.strip_suffix(".png").unwrap_or(&cover.picture.name);
-        let is_fine = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
-        let clean: String = format!("{}_{stem}", self.name).chars().map(|c| if is_fine(c) { c } else { '_' }).collect();
-        let name = self.unique(&clean);
+        let known = self.pictures.saved.get(&key).cloned();
+        let Saved { name, png } = match known {
+            Some(known) => known,
+            None => {
+                let name = self.unique(&self.pictures.name(cover));
+                let saved = Saved { name, png: picture::png(cover, swatch)?.into_owned() };
+                self.pictures.saved.insert(key, saved.clone());
+                saved
+            }
+        };
+        // Programs look for the picture under this name next to the model, or save it there.
         let file = format!("{name}.png");
         let names = || [Node::of("RelativeFilename", file.as_str())];
         let texture = self.add(|id| {

@@ -1,12 +1,13 @@
 //! Everything that goes into the files of a GLB or FBX export.
 
 use crate::collision::{Body, bodies};
+use crate::file::{File, save};
 use crate::model::Model;
-use crate::options::{Options, Pivot, Summary};
+use crate::options::{Engine, Options, Pivot, Summary};
+use crate::picture::Pictures;
 use crate::skeleton::moved_bones;
 use crate::{Format, Selection, fbx, glb, lod};
 use glam::{Mat4, Vec3};
-use polyonga_core::paths::write_atomic;
 use polyonga_core::{Document, ObjectId, Palette};
 use std::path::{Path, PathBuf};
 
@@ -77,7 +78,7 @@ impl Package {
         out
     }
 
-    /// Names of all files for the name of the first one.
+    /// Names of all files with a model for the name of the first one.
     pub fn paths(path: &Path, options: Options) -> Vec<PathBuf> {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let ending = path.extension().unwrap_or_default().to_string_lossy();
@@ -85,20 +86,35 @@ impl Package {
         std::iter::once(path.to_owned()).chain(further).collect()
     }
 
-    /// The ending of the path decides about the format.
-    pub fn write(&self, path: &Path) -> Result<(), String> {
-        let write = match Format::from_path(path) {
-            Some(Format::Glb) => glb::write,
-            Some(Format::Fbx) => fbx::write,
-            _ => return Err("the file name must end in .glb, .fbx, .obj or .stl".into()),
-        };
-        let paths = Self::paths(path, self.options);
-        // All of them are made first, so that a problem leaves no half of them behind.
-        let mut files = Vec::with_capacity(paths.len());
-        for (level, path) in paths.iter().enumerate() {
-            let name = path.file_stem().unwrap_or_default().to_string_lossy();
-            files.push(write(self, level, &name)?);
+    /// All files: the model at `path`, its versions for far away and pictures that have to be
+    /// next to them. The ending of the path decides about the format.
+    pub fn files(&self, path: &Path) -> Result<Vec<File>, String> {
+        let format = Format::from_path(path).filter(|f| f.is_complete());
+        let format = format.ok_or("the file name must end in .glb, .fbx, .obj or .stl")?;
+        let stem = |path: &Path| path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let mut pictures = Pictures::of(&stem(path));
+        let mut files = Vec::new();
+        for (level, path) in Self::paths(path, self.options).into_iter().enumerate() {
+            let bytes = match format {
+                Format::Fbx => fbx::write(self, level, &stem(&path), &mut pictures)?,
+                _ => glb::write(self, level, &stem(&path))?,
+            };
+            files.push(File { path, bytes, is_picture: false });
         }
-        paths.iter().zip(files).try_for_each(|(path, file)| write_atomic(path, &file))
+        // Unity shows no pictures from inside of an FBX file, but finds those next to it.
+        if format == Format::Fbx && self.options.engine == Engine::Unity {
+            let mut pictures: Vec<_> = pictures.saved.into_values().collect();
+            pictures.sort_by(|a, b| a.name.cmp(&b.name));
+            files.extend(pictures.into_iter().map(|p| File {
+                path: path.with_file_name(format!("{}.png", p.name)),
+                bytes: p.png,
+                is_picture: true,
+            }));
+        }
+        Ok(files)
+    }
+
+    pub fn write(&self, path: &Path) -> Result<(), String> {
+        save(&self.files(path)?)
     }
 }

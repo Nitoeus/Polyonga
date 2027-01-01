@@ -338,7 +338,7 @@ Select something and choose Edit, **Save as part**. A part belongs to a kit with
 | Export | |
 |---|---|
 | GLB | Best for Unity, Unreal Engine, Godot and Blender; with colors, metal, glow, opacity, UVs, textures, skeletons and clips |
-| FBX | For Unity, Unreal Engine, Maya, 3ds Max and Blender; holds the same as GLB, with the pictures inside the file. Roughness and metal are only close |
+| FBX | For Unity, Unreal Engine, Maya, 3ds Max and Blender; holds the same as GLB, with the pictures inside the file, and for Unity also next to it. Roughness and metal are only close |
 | OBJ | For older programs; the colors are in an `.mtl` file next to it, without textures |
 | STL | For 3D printing, without colors. One meter in Polyonga is 1000 mm, so scale it in the slicer |
 | Picture or sprites | PNG with a transparent background, from 1, 4, 8 or 16 directions side by side |
@@ -373,7 +373,7 @@ Choose the program at the top. Unity, Unreal and Godot come with settings of the
 | Collision | Simple invisible shapes: a box, or a hull around the model. A hull closes dents and doorways, so one shape per part is better for a merged model. Models with a skeleton get none, because games move those with a capsule |
 
 - **Unity** needs the glTFast package for GLB. It does not know collision shapes: give the objects with `collision` in their name a **Mesh Collider**. Put the files for far away into a **LOD Group**. glTFast repeats every clip; for one that plays once, such as a jump, duplicate the clip and switch off **Loop Time** in the copy.
-- **Unity with FBX** needs no package. **Extract Textures** in the import settings takes the pictures out of the file.
+- **Unity with FBX** needs no package. The pictures are saved next to the file as `name_picture.png`, where Unity finds them; put all files into your project together. Exporting again replaces them, but not one that was changed by hand; those that the model no longer uses stay until you delete them. **Loop Time** in the import settings repeats a clip. Metal looks matte until you use **Extract Materials** and raise **Metallic**. The objects with `collision` in their name are hidden and only need a **Mesh Collider**. A model with clips first stands as its first clip begins.
 - **Unreal** knows collision shapes by the names `UCX_` and `UBX_` (GLB from version 5.4 on).
 - **Godot** knows collision shapes by the name `-convcolonly`, repeats clips that end in `-loop`, and makes its own versions for far away. It opens FBX from version 4.3 on.
 - **Blender** shows see-through colors of FBX files as solid with its newer reader; GLB keeps them.

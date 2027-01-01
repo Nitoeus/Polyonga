@@ -13,17 +13,31 @@ pub fn data_dir() -> PathBuf {
 
 /// Writes through a temporary file, so a crash never leaves half a file behind.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let fail = |e: std::io::Error| format!("could not write {}: {e}", path.display());
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(fail)?;
+    write_together(&[(path, bytes)])
+}
+
+/// Writes files that belong together. They take their places at the end, one right after the
+/// other, so that nothing changes when there is no space left or the first one is in use.
+pub fn write_together(files: &[(&Path, &[u8])]) -> Result<(), String> {
+    let mut temps = Vec::with_capacity(files.len());
+    let result = place(files, &mut temps);
+    if result.is_err() {
+        // The first error is the one worth reporting; leftover files are harmless.
+        temps.iter().for_each(|temp| drop(std::fs::remove_file(temp)));
     }
-    let mut temp = path.as_os_str().to_owned();
-    temp.push(".tmp");
-    let temp = PathBuf::from(temp);
-    std::fs::write(&temp, bytes).map_err(fail)?;
-    std::fs::rename(&temp, path).map_err(|e| {
-        // The rename error is the one worth reporting; the leftover file is harmless.
-        let _ = std::fs::remove_file(&temp);
-        fail(e)
-    })
+    result
+}
+
+fn place(files: &[(&Path, &[u8])], temps: &mut Vec<PathBuf>) -> Result<(), String> {
+    let fail = |path: &Path, e: std::io::Error| format!("could not write {}: {e}", path.display());
+    for (path, bytes) in files {
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| fail(path, e))?;
+        }
+        let mut temp = path.as_os_str().to_owned();
+        temp.push(".tmp");
+        temps.push(temp.into());
+        std::fs::write(&temps[temps.len() - 1], bytes).map_err(|e| fail(path, e))?;
+    }
+    files.iter().zip(temps).try_for_each(|((path, _), temp)| std::fs::rename(temp, path).map_err(|e| fail(path, e)))
 }

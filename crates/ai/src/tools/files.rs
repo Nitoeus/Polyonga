@@ -74,13 +74,20 @@ pub struct ImportModel {
 }
 
 pub(super) fn check_target(path: &Path, overwrite: bool) -> Result<(), String> {
-    if !path.is_absolute() {
+    check_targets(&[path], overwrite)
+}
+
+/// Names all files that would be replaced, so that the user knows what the question is about.
+fn check_targets(paths: &[&Path], overwrite: bool) -> Result<(), String> {
+    if !paths.iter().all(|path| path.is_absolute()) {
         return Err("use an absolute path".into());
     }
-    if path.exists() && !overwrite {
-        return Err(format!("{} already exists; ask the user before setting overwrite", path.display()));
+    let taken: Vec<_> = paths.iter().filter(|p| p.exists()).map(|p| p.display().to_string()).collect();
+    if taken.is_empty() || overwrite {
+        return Ok(());
     }
-    Ok(())
+    let verb = if taken.len() == 1 { "exists" } else { "exist" };
+    Err(format!("{} already {verb}; ask the user before setting overwrite", taken.join(", ")))
 }
 
 impl Toolbox {
@@ -132,14 +139,22 @@ impl Toolbox {
 
     pub(super) fn export_model(&mut self, args: ExportModel) -> Result<ToolOutput, String> {
         let options = args.options();
-        let paths = match Format::from_path(&args.path) {
-            Some(format) if format.is_complete() => Package::paths(&args.path, options),
-            _ => vec![args.path.clone()],
-        };
-        paths.iter().try_for_each(|path| check_target(path, args.overwrite))?;
+        let is_complete = Format::from_path(&args.path).is_some_and(Format::is_complete);
+        // Files that come with others are checked together with them.
+        check_target(&args.path, args.overwrite || is_complete)?;
         let doc = self.session.lock().doc().clone();
-        let Summary { triangles, bones, clips, levels, bodies } =
-            polyonga_export::export(&doc, args.ids.as_deref(), &args.path, options)?;
+        let mut others = Vec::new();
+        let summary = if is_complete {
+            let package = Package::new(&doc, args.ids.as_deref(), options)?;
+            let files = package.files(&args.path)?;
+            check_targets(&files.iter().map(|f| &*f.path).collect::<Vec<_>>(), args.overwrite)?;
+            polyonga_export::save(&files)?;
+            others.extend(files.into_iter().skip(1).map(|file| file.path));
+            package.summary()
+        } else {
+            polyonga_export::export(&doc, args.ids.as_deref(), &args.path, options)?
+        };
+        let Summary { triangles, bones, clips, levels, bodies } = summary;
         let mut text = format!("exported {triangles} triangles");
         if bones > 0 {
             text += &format!(", {bones} bones and {clips} clips");
@@ -148,8 +163,12 @@ impl Toolbox {
             text += &format!(", {bodies} collision shapes");
         }
         text += &format!(" to {}", args.path.display());
-        for (path, triangles) in paths[1..].iter().zip(levels) {
+        let (far, pictures) = others.split_at(levels.len());
+        for (path, triangles) in far.iter().zip(levels) {
             text += &format!("; {triangles} triangles to {}", path.display());
+        }
+        for path in pictures {
+            text += &format!("; picture to {}", path.display());
         }
         Ok(ToolOutput::text(text))
     }

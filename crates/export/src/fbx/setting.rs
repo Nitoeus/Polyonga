@@ -41,6 +41,11 @@ pub(super) fn color(name: &str, value: [f32; 3]) -> Node {
     setting(name, "Color", "", "A").value(r).value(g).value(b)
 }
 
+/// Says that an object is not drawn.
+pub(super) fn hidden() -> Node {
+    setting("Visibility", "Visibility", "", "A").value(0.0)
+}
+
 /// Place, rotation or scale, which are their own kinds.
 pub(super) fn vector(name: &str, value: DVec3) -> Node {
     setting(name, name, "", "A").value(value.x).value(value.y).value(value.z)

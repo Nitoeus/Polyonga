@@ -4,6 +4,7 @@ mod collision;
 mod curve;
 pub mod fbx;
 pub mod fbx_import;
+mod file;
 pub mod glb;
 pub mod glb_import;
 pub mod image;
@@ -20,6 +21,7 @@ mod skeleton;
 pub mod stl;
 
 pub use collision::Body;
+pub use file::{File, in_the_way, save};
 pub use glb_import::Imported;
 pub use model::{Key, Model, Part};
 pub use options::{Collision, Engine, MAX_LEVELS, Options, Pivot, Summary};

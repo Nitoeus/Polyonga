@@ -1,5 +1,21 @@
 # Changelog · Sürüm geçmişi
 
+## Polyonga 1.4.1
+
+### English
+
+- **FBX for Unity shows its pictures at once:** they are also saved as PNG next to the file, where Unity finds them; **Extract Textures** is no longer needed
+- **Collision shapes in Unity are hidden** and ready for a Mesh Collider; before, they showed as a thin veil and caused warnings
+- **Safer export:** a PNG that is not from the same model, or that you changed by hand, is not overwritten; when the model file is in use, none of its files change
+- **Clearer hints for Unity** in the FBX window and the guide, such as for clips that repeat and for metal
+
+### Türkçe
+
+- **Unity için FBX resimleri hemen görünür:** dosyanın yanına PNG olarak da kaydedilir ve Unity onları orada bulur; **Extract Textures** artık gerekmez
+- **Çarpışma şekilleri Unity'de gizli** ve Mesh Collider için hazır; önceden ince bir perde gibi görünüyor ve uyarı veriyordu
+- **Daha güvenli dışa aktarma:** aynı modelden çıkmamış veya elle değiştirdiğiniz bir PNG'nin üzerine yazılmaz; model dosyası kullanımdaysa dosyaların hiçbiri değişmez
+- **Unity için daha açık ipuçları:** FBX penceresinde ve kılavuzda; örneğin tekrarlayan klipler ve metal için
+
 ## Polyonga 1.4.0
 
 ### English

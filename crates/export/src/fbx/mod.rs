@@ -13,7 +13,8 @@ mod skin;
 
 use crate::model::{Model, Part, Piece};
 use crate::names::Names;
-use crate::{Options, Package, Selection};
+use crate::picture::{Key, Pictures};
+use crate::{Engine, Options, Package, Selection};
 use glam::{DMat4, Mat4};
 use node::Node;
 use place::{CENTIMETERS, Place, angles};
@@ -22,7 +23,8 @@ use std::collections::{BTreeMap, HashSet};
 
 /// The file of a model without its versions for far away.
 pub fn encode(doc: &Document, selection: &Selection, options: Options) -> Result<Vec<u8>, String> {
-    write(&Package::of(doc, selection.clone(), Options { levels: 0, ..options })?, 0, &doc.name)
+    let package = Package::of(doc, selection.clone(), Options { levels: 0, ..options })?;
+    write(&package, 0, &doc.name, &mut Pictures::of(&doc.name))
 }
 
 /// What does not change while the tree is written.
@@ -47,11 +49,11 @@ struct Scene {
     objects: Vec<Node>,
     links: Vec<Node>,
     names: Names,
-    /// Name of the file, which its pictures begin with.
-    name: String,
+    /// Also those of the files before this one.
+    pictures: Pictures,
     last: i64,
     materials: BTreeMap<(u16, Option<usize>), i64>,
-    textures: BTreeMap<(usize, Option<u16>), i64>,
+    textures: BTreeMap<Key, i64>,
     /// Names of materials and pictures. Programs mix up those that are called the same.
     used: HashSet<String>,
     hidden: Option<i64>,
@@ -61,11 +63,12 @@ struct Scene {
     rate: u32,
 }
 
-/// One of the files of a package. `name` is the name of a merged model.
-pub(crate) fn write(package: &Package, level: usize, name: &str) -> Result<Vec<u8>, String> {
+/// One of the files of a package. `name` is the name of a merged model. `pictures` is the same
+/// for all files and gets what this one shows.
+pub(crate) fn write(package: &Package, level: usize, name: &str, pictures: &mut Pictures) -> Result<Vec<u8>, String> {
     let Package { doc, selection, options, place, .. } = package;
     let source = Source { package, model: &package.levels[level], has_bodies: level == 0 };
-    let mut scene = Scene::new(Names::new(options.engine), name);
+    let mut scene = Scene::new(Names::new(options.engine), std::mem::take(pictures));
     if options.merge {
         scene.merged(&source, name)?;
         for root in package.roots() {
@@ -79,20 +82,22 @@ pub(crate) fn write(package: &Package, level: usize, name: &str) -> Result<Vec<u
             scene.node(&source, object.id, ROOT, world)?;
         }
     }
+    *pictures = std::mem::take(&mut scene.pictures);
     frame::file(scene)
 }
 
 impl Scene {
-    fn new(names: Names, name: &str) -> Self {
+    fn new(names: Names, pictures: Pictures) -> Self {
+        let used = pictures.saved.values().map(|p| p.name.to_lowercase()).collect();
         Self {
             objects: Vec::new(),
             links: Vec::new(),
             names,
-            name: name.to_owned(),
+            pictures,
             last: 1_000_000,
             materials: BTreeMap::new(),
             textures: BTreeMap::new(),
-            used: HashSet::new(),
+            used,
             hidden: None,
             clips: Vec::new(),
             rate: 0,
@@ -174,7 +179,9 @@ impl Scene {
         let own = package.bodies.iter().filter(|b| source.has_bodies && b.owner == owner).enumerate();
         for (i, body) in own {
             let name = body.name(package.options.engine, mesh, i);
-            let spot = self.placed("Mesh", &name, parent, Mat4::IDENTITY);
+            // Unity would show a clear surface as a thin veil, and with a shadow.
+            let hidden = (package.options.engine == Engine::Unity).then(setting::hidden);
+            let spot = self.model_with("Mesh", &name, parent, Place::split(Mat4::IDENTITY).0, hidden);
             self.body(&name, spot, &body.mesh);
         }
     }
@@ -188,6 +195,10 @@ impl Scene {
     }
 
     fn model(&mut self, kind: &'static str, name: &str, parent: Spot, place: Place) -> Spot {
+        self.model_with(kind, name, parent, place, None)
+    }
+
+    fn model_with(&mut self, kind: &'static str, name: &str, parent: Spot, place: Place, more: Option<Node>) -> Spot {
         let settings = [
             // Scales of parents work like everywhere else.
             setting::choice("InheritType", 1),
@@ -198,7 +209,7 @@ impl Scene {
         ];
         let id = self.add(|id| {
             let model = Node::object("Model", id, name, "Model", kind).with([Node::of("Version", 232)]);
-            model.settings(settings).with([Node::of("Culling", "CullingOff")])
+            model.settings(settings.into_iter().chain(more)).with([Node::of("Culling", "CullingOff")])
         });
         self.link(id, parent.id);
         // Meshes have their surface instead.

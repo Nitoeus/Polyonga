@@ -108,7 +108,14 @@ impl Scene {
     pub(super) fn body(&mut self, name: &str, spot: Spot, mesh: &Mesh) {
         let triangles: Vec<[u32; 3]> = mesh.faces.iter().map(|f| [f.verts[0], f.verts[1], f.verts[2]]).collect();
         let count = triangles.len();
+        // Unity complains about every surface without them.
+        let normal = |corners: &[u32; 3]| {
+            let [a, b, c] = corners.map(|v| mesh.positions[v as usize]);
+            let normal = (b - a).cross(c - a).normalize_or_zero();
+            [if normal == Vec3::ZERO { Vec3::Y } else { normal }; 3]
+        };
         let surface = Surface {
+            normals: triangles.iter().flat_map(normal).collect(),
             points: mesh.positions.clone(),
             triangles,
             materials: vec![0; count],
