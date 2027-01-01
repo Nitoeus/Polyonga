@@ -1,9 +1,11 @@
 use crate::document::Document;
 use crate::eval::Evaluator;
+use crate::morph::Morphs;
 use crate::object::{Object, ObjectId, ObjectModifier, Transform, is_zero};
 use glam::Vec3;
 use polyonga_geometry::{BooleanOp, DIRECT_SWATCH, Modifier, Shape};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// Compact description of an object tree. Part files and AI tools use this format.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,6 +44,9 @@ pub struct ObjectSpec {
     pub blend: f32,
     #[serde(skip_serializing_if = "is_zero")]
     pub blend_detail: f32,
+    /// Shape keys of a mesh, in saved parts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub morphs: Option<Arc<Morphs>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<ObjectSpec>,
 }
@@ -68,6 +73,7 @@ impl Default for ObjectSpec {
             intersect: Vec::new(),
             blend: 0.0,
             blend_detail: 0.0,
+            morphs: None,
             children: Vec::new(),
         }
     }
@@ -85,15 +91,20 @@ impl Document {
         if spec.shape.is_none() && booleans.iter().any(|(_, list)| !list.is_empty()) {
             return Err(format!("'{name}' is a group; join, cut and intersect need a shape"));
         }
-        if let Some(Shape::Mesh(mesh)) = &spec.shape {
-            mesh.validate().map_err(|e| format!("'{name}': {e}"))?;
-        }
+        let result = match &spec.shape {
+            Some(Shape::Mesh(mesh)) => mesh.validate(),
+            Some(Shape::Text(text)) => text.letters.check(),
+            _ => Ok(()),
+        };
+        result.map_err(|e| format!("'{name}': {e}"))?;
         let mut object = Object::new(name, spec.shape.clone());
         object.parent = parent;
         object.transform = Transform { position: spec.position, rotation: spec.rotation, scale: spec.scale };
         object.centered = spec.centered;
         object.smooth = spec.smooth.unwrap_or(spec.shape.as_ref().map_or(0.0, Shape::default_smooth)).clamp(0.0, 180.0);
         object.modifiers = spec.modifiers.iter().cloned().map(ObjectModifier::Geometry).collect();
+        object.morphs.clone_from(&spec.morphs);
+        object.validate_morphs();
         let colors = spec.color.iter().chain(&spec.colors).map(|c| self.palette.resolve(c));
         let colors = colors.collect::<Result<Vec<_>, _>>()?;
         if !colors.is_empty() {
@@ -120,6 +131,9 @@ impl Document {
 
     /// Reverse of [`Document::add_spec`], used to save parts.
     pub fn to_spec(&self, id: ObjectId, evaluator: &mut Evaluator) -> Result<ObjectSpec, String> {
+        if self.edited_morph().is_some() {
+            return self.at_rest().to_spec(id, evaluator);
+        }
         let object = self.require(id)?.clone();
         let Transform { position, rotation, scale } = object.transform;
         let color_name = |swatch: u16| self.palette.portable_name(swatch);
@@ -143,12 +157,18 @@ impl Document {
         let has_direct_colors =
             matches!(&object.shape, Some(Shape::Mesh(m)) if m.faces.iter().any(|f| f.slot & DIRECT_SWATCH != 0));
         if mixed || !object.modifiers.is_sorted_by_key(order) || has_direct_colors {
-            let (mesh, colors) = evaluator.object(self, id).compact();
+            let finished = evaluator.finished(self, id);
+            let (mesh, colors) = finished.compact();
+            spec.morphs.clone_from(&object.morphs);
+            if let Some(morphs) = &mut spec.morphs {
+                Arc::make_mut(morphs).replace_moves(&finished.moves);
+            }
             spec.shape = Some(Shape::Mesh(mesh.into()));
             spec.colors = colors.into_iter().map(color_name).collect();
             spec.centered = false;
         } else {
             spec.shape = object.shape.clone();
+            spec.morphs.clone_from(&object.morphs);
             for modifier in &object.modifiers {
                 match modifier {
                     ObjectModifier::Geometry(m) => spec.modifiers.push(m.clone()),

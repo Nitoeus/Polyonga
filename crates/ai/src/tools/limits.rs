@@ -41,7 +41,7 @@ fn check_value(schema: &Value, value: &Value, place: &str) -> Result<(), String>
     }
 }
 
-fn check_number(place: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
+pub(super) fn check_number(place: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
     if (low - SLACK..=high + SLACK).contains(&value) {
         return Ok(());
     }

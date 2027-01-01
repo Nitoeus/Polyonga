@@ -1,7 +1,8 @@
 use super::mesh_panel::{done_bar, symmetry_tabs};
 use crate::actions::Action;
+use crate::commands::Command;
 use crate::editor::Editor;
-use crate::widgets::{card, number, percent, title, wide_button};
+use crate::widgets::{about_tool, card, number, percent, title, wide_button};
 use eframe::egui::{RichText, Ui};
 
 pub fn show(ui: &mut Ui, ed: &mut Editor) {
@@ -13,7 +14,8 @@ pub fn show(ui: &mut Ui, ed: &mut Editor) {
     let info = format!("{} {}", i18n.number(sculpt.triangles()), i18n.t("check.triangles"));
     ui.label(RichText::new(info).small().weak());
     card(ui, &theme, |ui| {
-        ui.label(title(i18n.t("sculpt.brush")));
+        let brush = Command::get(&format!("sculpt.{}", sculpt.brush.kind()));
+        about_tool(ui, &theme, brush.id, brush.icon, brush.name(i18n), brush.about(i18n));
         number(ui, i18n.t("sculpt.radius"), &mut sculpt.radius, 0.01, 0.001..=100.0);
         percent(ui, i18n.t("sculpt.strength"), &mut sculpt.strength, 1);
     });

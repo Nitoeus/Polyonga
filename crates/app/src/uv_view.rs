@@ -30,8 +30,8 @@ const OPTIONS: TextureOptions = TextureOptions { wrap_mode: TextureWrapMode::Rep
 #[derive(Default)]
 pub struct UvPage {
     pub is_open: bool,
-    /// Shows only the model.
-    pub hides_view: bool,
+    /// Shows the flat surface next to the model.
+    pub is_split: bool,
     /// Settings for objects that are not laid flat yet.
     pub plan: Unwrap,
     pub bake: BakeOptions,
@@ -56,13 +56,13 @@ impl Editor {
     pub fn open_uv(&mut self, is_open: bool) {
         self.uv.is_open = is_open;
         // Clicks have to select objects there instead of painting them.
-        if is_open && self.tool == Tool::Paint {
+        if is_open && matches!(self.tool, Tool::Paint | Tool::Pick | Tool::Canvas) {
             self.tool = Tool::Select;
         }
     }
 
     pub fn shows_uv(&self) -> bool {
-        self.workspace == Workspace::Color && self.uv.is_open && !self.uv.hides_view
+        self.workspace == Workspace::Color && self.uv.is_split && (self.uv.is_open || self.painting.is_some())
     }
 }
 

@@ -2,6 +2,8 @@
 
 mod animation;
 mod deselect;
+mod links;
+mod look;
 mod mesh;
 mod objects;
 mod painting;
@@ -10,28 +12,35 @@ mod rig;
 mod sculpt;
 mod texture;
 
+use crate::along::AlongAction;
 use crate::dialogs::search::Search;
 use crate::dialogs::{Dialog, Next};
 use crate::draw2d::Draw2d;
 use crate::editor::{Editor, Tool};
 use crate::files::FileTask;
-use crate::mesh_edit::Element;
+use crate::mesh_edit::{Choice, Element};
 use crate::model_export::ModelDialog;
+use crate::morphing::MorphAction;
 use crate::picture::PictureDialog;
 use crate::placing::Placing;
 use crate::workspace::Workspace;
 pub use animation::AnimAction;
 use glam::Vec3;
+pub use links::{LinkAction, linked};
+pub use look::LookAction;
+pub(crate) use objects::selected;
 pub use objects::shapes;
-use objects::{copy, delete, drop_to_ground, flip, group, nudge, selected, set_smooth, ungroup};
+use objects::{copy, delete, drop_to_ground, flip, group, nudge, set_smooth, ungroup};
 use polyonga_core::geometry::paint::PaintTool;
 use polyonga_core::geometry::{Axis, BooleanOp, Brush, MeshOp, Modifier, Place};
 use polyonga_core::library::Part;
-use polyonga_core::{Finish, ObjectModifier, Pattern, Session, project};
+use polyonga_core::{Finish, Object, ObjectId, ObjectModifier, Pattern, Session, Side, project};
 use polyonga_export::Format;
 use polyonga_render::{Light, Projection};
 pub use rig::{RigAction, free_name};
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 pub use texture::put_picture;
 
 pub enum Action {
@@ -58,6 +67,12 @@ pub enum Action {
     Redo,
     Delete,
     Duplicate,
+    /// Copies the last copy once more, moved by the same amount.
+    Repeat,
+    /// Copies colors and edges from one shape to others.
+    CopyLook(LookAction),
+    /// Copies that change together.
+    Link(LinkAction),
     Copy,
     Cut,
     /// Text of the clipboard.
@@ -76,6 +91,10 @@ pub enum Action {
     Symmetry(Option<Axis>),
     MirrorHalf,
     SelectAll,
+    /// Selects more, less or similar parts of the edited mesh.
+    Choose(Choice),
+    /// Hides everything except the selection, or shows everything again.
+    ToggleAlone,
     Deselect,
     SetTool(Tool),
     Frame,
@@ -93,13 +112,26 @@ pub enum Action {
     /// Starts painting on the selected object, or ends it.
     TogglePainting,
     SetPaintTool(PaintTool),
+    /// Makes the paint brush this many times as large.
+    ResizeBrush(f32),
     SetElement(Element),
     Mesh(MeshOp),
     /// Adds the row of edges that continues each selected one.
     SelectLoop,
     ToggleSoft,
+    /// Starts opening doors and windows, or ends it.
+    ToggleHole,
+    /// Starts spreading copies over a surface, or ends it.
+    ToggleScatter,
+    /// Puts copies along a line.
+    Along(AlongAction),
+    /// Other forms of a shape, such as a smile.
+    Morph(MorphAction),
     /// Starts drawing a cut, or gives it up.
     ToggleKnife,
+    /// Starts a cut at measured places, or gives it up.
+    ToggleCut,
+    /// Makes the cut of the knife or at the measured places.
     FinishKnife,
     BackToShape,
     ApplyModifiers,
@@ -118,9 +150,15 @@ pub enum Action {
     ToggleBaking,
     /// Shows the flat surface next to the model, or hides it.
     ToggleUvView,
+    /// Opens the settings for pictures on surfaces.
+    PicturePage,
     Texture(Option<Pattern>),
     /// Asks for a picture and puts it on the selected shapes.
     TextureFile,
+    /// Opens the settings of the pictures to model after.
+    ReferencePage,
+    /// Asks for such a picture.
+    ReferenceFile(Side),
     Enter(Workspace),
     Rig(RigAction),
     Animate(AnimAction),
@@ -134,6 +172,17 @@ pub fn run(ed: &mut Editor, session: &mut Session, action: Action) {
     ed.report(result);
 }
 
+/// Undoes or redoes a step. Copies that come back were forgotten when they went, so repeating
+/// would put another one in the same place.
+fn go_back(ed: &mut Editor, session: &mut Session, step: fn(&mut Session) -> bool) -> bool {
+    let known: HashSet<ObjectId> = session.doc().objects().iter().map(|o| o.id).collect();
+    let is_changed = step(session);
+    if session.doc().objects().iter().any(|o| !known.contains(&o.id)) {
+        ed.repeat = Default::default();
+    }
+    is_changed
+}
+
 fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(), String> {
     match action {
         Action::New => ed.leave(session, Next::New),
@@ -141,8 +190,8 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
         Action::Quit => ed.leave(session, Next::Quit),
         Action::Save => ed.files.push(FileTask::Save(None)),
         Action::SaveAs => ed.files.push(FileTask::SaveAs(None)),
-        Action::Export(Format::Glb, selected) => {
-            let dialog = ModelDialog::new(ed.camera, ed.settings.light, selected);
+        Action::Export(format, selected) if format.is_complete() => {
+            let dialog = ModelDialog::new(format, ed.camera, ed.settings.light, selected);
             ed.dialog = Some(Dialog::Model(Box::new(dialog)));
         }
         Action::Export(format, selected) => {
@@ -170,12 +219,23 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
         Action::Settings => ed.dialog = Some(Dialog::Settings),
         Action::Help => ed.dialog = Some(Dialog::Help),
         Action::Search => ed.dialog = Some(Dialog::Search(Search::default())),
+        // The last change of the line, not all of its copies.
+        Action::Undo if ed.along.as_ref().is_some_and(|tool| tool.can_undo()) => {
+            crate::along::run(ed, session, AlongAction::Undo)?
+        }
         Action::Undo => {
-            session.undo();
+            go_back(ed, session, Session::undo);
+        }
+        Action::Redo if ed.along.as_ref().is_some_and(|tool| tool.can_redo()) => {
+            crate::along::run(ed, session, AlongAction::Redo)?
         }
         Action::Redo => {
-            session.redo();
+            if go_back(ed, session, Session::redo) {
+                // Copies that come back are finished, because the tool forgot them.
+                ed.along = None;
+            }
         }
+        Action::Delete if ed.along.is_some() => crate::along::run(ed, session, AlongAction::Remove)?,
         // The brush has nothing that could be deleted by accident.
         Action::Delete if ed.is_weighting() => {}
         Action::Delete if ed.workspace == Workspace::Rig && ed.rigging.bone.is_some() => {
@@ -188,12 +248,11 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
             }
         }
         Action::Delete => delete(ed, session)?,
-        Action::Duplicate => {
-            let ids = selected(session)?;
-            session.selection = session.edit(|doc| doc.duplicate(&ids))?;
-            // The copy sits exactly on the original, so moving is the next step.
-            ed.prepare_to_move();
-        }
+        Action::Duplicate => crate::repeat::duplicate(ed, session, false)?,
+        Action::Repeat => crate::repeat::again(ed, session)?,
+        Action::CopyLook(action) => look::run(ed, session, action)?,
+        Action::Along(action) => crate::along::run(ed, session, action)?,
+        Action::Link(action) => links::run(ed, session, action)?,
         Action::Copy if ed.workspace == Workspace::Animate => animation::copy(ed, session)?,
         Action::Copy => copy(ed, session)?,
         Action::Cut if ed.workspace == Workspace::Animate => {
@@ -216,7 +275,11 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
         }
         Action::Nudge(direction) => nudge(ed, session, direction)?,
         Action::Group => group(ed, session)?,
-        Action::Ungroup => ungroup(session)?,
+        Action::Ungroup => {
+            // What is left of a copied group cannot be repeated.
+            ed.repeat.forget(&session.selection);
+            ungroup(session)?;
+        }
         Action::Boolean(op) => {
             let [target, operands @ ..] = &session.selection[..] else { return Ok(()) };
             let (target, operands) = (*target, operands.to_vec());
@@ -250,8 +313,11 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
         Action::RemoveUnwrap => texture::remove(session)?,
         Action::ToggleBaking => texture::toggle_baking(ed, session)?,
         Action::ToggleUvView => texture::toggle_view(ed),
+        Action::PicturePage => texture::show_page(ed),
         Action::Texture(pattern) => texture::set(ed, session, pattern)?,
         Action::TextureFile => ed.files.push(FileTask::Texture(None)),
+        Action::ReferencePage => crate::reference::show_page(ed, session),
+        Action::ReferenceFile(side) => ed.files.push(FileTask::Reference(side, None)),
         Action::Enter(workspace) => ed.enter(workspace),
         Action::Rig(action) => rig::run(ed, session, action)?,
         Action::Animate(action) => animation::run(ed, session, action)?,
@@ -264,8 +330,22 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
                     edit.select_all(mesh);
                 }
             }
-            None => session.selection = session.doc().children(None).filter(|o| !o.locked).map(|o| o.id).collect(),
+            None => {
+                // Without what is out of sight, parts of a group can be the topmost ones.
+                let doc = session.doc();
+                let is_free = |o: &&Arc<Object>| {
+                    let is_top = o.parent.is_none_or(|p| ed.is_out_of_sight(p));
+                    is_top && !doc.is_locked(o.id) && !ed.is_out_of_sight(o.id)
+                };
+                session.selection = doc.objects().iter().filter(is_free).map(|o| o.id).collect();
+            }
         },
+        Action::Choose(choice) => {
+            if let Some(edit) = &mut ed.mesh_edit {
+                edit.choose(session.doc(), choice);
+            }
+        }
+        Action::ToggleAlone => crate::alone::toggle(ed, session)?,
         Action::Deselect => deselect::run(ed, session),
         Action::SetTool(tool) => ed.set_tool(tool),
         Action::Frame => ed.frame(session),
@@ -284,10 +364,15 @@ fn perform(ed: &mut Editor, session: &mut Session, action: Action) -> Result<(),
         Action::SetBrush(brush) => sculpt::take_brush(ed, session, brush)?,
         Action::Remesh => sculpt::remesh(ed, session)?,
         Action::TogglePainting => painting::toggle(ed, session)?,
+        Action::ResizeBrush(factor) => painting::resize(ed, factor),
         Action::SetPaintTool(tool) => painting::take_tool(ed, session, tool)?,
         Action::SelectLoop => mesh::select_loop(ed, session),
         Action::ToggleSoft => mesh::toggle_soft(ed),
+        Action::ToggleHole => crate::opening::toggle(ed, session)?,
+        Action::ToggleScatter => crate::scatter::toggle(ed, session)?,
+        Action::Morph(action) => crate::morphing::run(ed, session, action)?,
         Action::ToggleKnife => mesh::toggle_knife(ed, session),
+        Action::ToggleCut => mesh::toggle_cut(ed, session)?,
         Action::FinishKnife => mesh::finish_knife(ed, session)?,
         Action::BackToShape => mesh::back_to_shape(ed, session)?,
         Action::ApplyModifiers => mesh::apply_modifiers(ed, session)?,

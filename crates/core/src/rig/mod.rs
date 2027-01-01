@@ -9,6 +9,7 @@ mod in_document;
 mod library;
 mod painter;
 mod pose;
+mod shapes;
 
 pub(crate) use bind::Bound;
 pub use edit::End;
@@ -18,6 +19,8 @@ pub use library::Pose;
 pub use painter::{RigPainter, WeightStroke};
 pub use pose::Pull;
 pub(crate) use pose::mirrored;
+pub(crate) use shapes::{FIRST_SHAPE, shape_key};
+pub use shapes::{ShapeTrack, other_shape};
 
 use crate::clip::Clip;
 use glam::{Quat, Vec3};
@@ -78,6 +81,9 @@ pub struct Rig {
     /// Animations in the order of their list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) clips: Vec<Arc<Clip>>,
+    /// Shape keys that the clips move.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) shapes: Vec<ShapeTrack>,
 }
 
 impl Rig {
@@ -177,6 +183,7 @@ impl Rig {
             }
         }
         self.validate_poses()?;
+        self.validate_shapes()?;
         self.validate_clips()
     }
 }

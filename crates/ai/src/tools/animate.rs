@@ -1,17 +1,14 @@
 //! Clips: movements of a skeleton.
 
+use super::clip_keys::{Change, Model};
 use super::clips::{describe, known, list};
-use super::rig::find;
 use super::schema::{ToolDef, about, flag, id, number, object, one_of, range, steps, text, whole};
 use super::{ToolOutput, Toolbox};
-use glam::{EulerRot, Quat, Vec3};
-use polyonga_core::clip::{Easing, MAX_LENGTH, MAX_RATE};
+use polyonga_core::clip::{MAX_LENGTH, MAX_RATE};
 use polyonga_core::geometry::Bounds;
-use polyonga_core::rig::RigSpace;
-use polyonga_core::{BoneId, Clip, KeyId, ObjectId, Rig, Stance, Starter};
+use polyonga_core::{Document, ObjectId, Stance, Starter};
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Frames that decide how much of the surroundings a picture shows.
@@ -44,64 +41,6 @@ pub struct Animate {
     pitch: Option<f32>,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum Change {
-    Key {
-        frame: u32,
-        pose: Option<String>,
-        #[serde(default)]
-        mirrored: bool,
-        #[serde(default)]
-        turns: BTreeMap<String, Vec3>,
-        #[serde(default)]
-        reach: BTreeMap<String, Vec3>,
-        shift: Option<Vec3>,
-        #[serde(default)]
-        both_sides: bool,
-        easing: Option<Easing>,
-    },
-    Move {
-        #[serde(flatten)]
-        keys: Keys,
-        by: i32,
-    },
-    Copy {
-        #[serde(flatten)]
-        keys: Keys,
-        to: u32,
-    },
-    Ease {
-        #[serde(flatten)]
-        keys: Keys,
-        easing: Easing,
-    },
-    Delete {
-        #[serde(flatten)]
-        keys: Keys,
-    },
-}
-
-/// Which keys: all, or only those of some bones and frames.
-#[derive(Deserialize)]
-struct Keys {
-    bones: Option<Vec<String>>,
-    from: Option<u32>,
-    until: Option<u32>,
-}
-
-impl Keys {
-    fn find(&self, rig: &Rig, clip: &Clip) -> Result<Vec<KeyId>, String> {
-        let bones = self.bones.as_ref().map(|names| names.iter().map(|b| find(rig, b)).collect::<Result<Vec<_>, _>>());
-        let bones = bones.transpose()?;
-        let frames = self.from.unwrap_or(0)..=self.until.or(self.from).unwrap_or(u32::MAX);
-        let is_wanted =
-            |&(bone, frame): &KeyId| bones.as_ref().is_none_or(|b| b.contains(&bone)) && frames.contains(&frame);
-        let found: Vec<_> = clip.keys().filter(is_wanted).collect();
-        if found.is_empty() { Err("there are no such keys in the clip".into()) } else { Ok(found) }
-    }
-}
-
 pub(super) fn definition() -> ToolDef {
     ToolDef::edits(
         "animate",
@@ -131,83 +70,20 @@ pub(super) fn definition() -> ToolDef {
             &["id", "clip"],
         ),
     )
-    .more(&["rate", "mirror", "join", "copy_of", "rename", "delete", "yaw", "pitch"])
+    .more(&[
+        "ready", "length", "loops", "show", "rate", "mirror", "join", "copy_of", "rename", "delete", "yaw", "pitch",
+    ])
 }
 
-fn change(rig: &mut Rig, name: &str, space: &RigSpace, change: Change) -> Result<(), String> {
-    let clip = rig.clip(name).ok_or("this clip does not exist")?.clone();
-    match change {
-        Change::Key { frame, pose, mirrored, turns, reach, shift, both_sides, easing } => {
-            if frame > clip.length {
-                return Err(format!("frame {frame} is after the end; set length first"));
-            }
-            let before = rig.at_frame(&clip, frame as f32);
-            let mut posed = before.clone();
-            let mut bones: Vec<BoneId> = Vec::new();
-            if let Some(pose) = &pose {
-                posed.apply_pose(pose, mirrored)?;
-                bones.extend(posed.bones_of(&clip));
-            }
-            for (bone, angles) in &turns {
-                let [x, y, z] = angles.to_array().map(f32::to_radians);
-                let bone = find(rig, bone)?;
-                posed.set_turn(bone, Quat::from_euler(EulerRot::YXZ, y, x, z), both_sides)?;
-                bones.push(bone);
-                bones.extend(rig.twin(bone).filter(|_| both_sides).map(|b| b.id));
-            }
-            if let Some(by) = shift {
-                let first = rig.bones().first().ok_or("this bone does not exist")?.id;
-                posed.shift(first, space.to_world.inverse().transform_vector3(by))?;
-                bones.push(first);
-            }
-            for (bone, &to) in &reach {
-                let bone = find(rig, bone)?;
-                posed.pull(bone, space.from_world(to), space.unit, None, both_sides)?;
-                bones.push(bone);
-            }
-            bones.extend(before.changed_bones(&posed));
-            if bones.is_empty() {
-                return Err("a key needs a pose, turns, a shift or places to reach".into());
-            }
-            rig.key_bones(name, frame, &posed, &bones)?;
-            let Some(easing) = easing else { return Ok(()) };
-            let is_start = clip.loops && frame == clip.length;
-            rig.edit_clip(name, |clip| {
-                let frames = if is_start { vec![frame, 0] } else { vec![frame] };
-                let keys: Vec<_> = frames.iter().flat_map(|&f| bones.iter().map(move |&b| (b, f))).collect();
-                clip.ease(&keys, easing);
-                Ok(())
-            })
-        }
-        Change::Move { keys, by } => {
-            let keys = keys.find(rig, &clip)?;
-            rig.edit_clip(name, |clip| {
-                clip.move_keys(&keys, by);
-                Ok(())
-            })
-        }
-        Change::Copy { keys, to } => {
-            let copied = clip.copy_keys(&keys.find(rig, &clip)?);
-            rig.edit_clip(name, |clip| {
-                clip.paste_keys(&copied, to);
-                Ok(())
-            })
-        }
-        Change::Ease { keys, easing } => {
-            let keys = keys.find(rig, &clip)?;
-            rig.edit_clip(name, |clip| {
-                clip.ease(&keys, easing);
-                Ok(())
-            })
-        }
-        Change::Delete { keys } => {
-            let keys = keys.find(rig, &clip)?;
-            rig.edit_clip(name, |clip| {
-                clip.delete_keys(&keys);
-                Ok(())
-            })
-        }
-    }
+/// Shape keys alone need a skeleton as well, because it holds the clips.
+fn no_skeleton(doc: &Document, id: ObjectId) -> String {
+    let has_keys = !doc.morph_names(id).is_empty();
+    let text = if has_keys {
+        "this object has no skeleton, which holds the clips; add one with the rig tool, where fit chain and count 1 are enough for shape keys"
+    } else {
+        "this object has no skeleton; fit a template first"
+    };
+    text.into()
 }
 
 impl Toolbox {
@@ -226,13 +102,13 @@ impl Toolbox {
         let mut name = args.clip.trim().to_owned();
         if is_change {
             self.edit(|doc| {
-                let root = doc.rig_of(args.id).ok_or("this object has no skeleton; fit a template first")?.0;
-                let space = doc.rig_space(root);
+                let root = doc.rig_of(args.id).ok_or_else(|| no_skeleton(doc, args.id))?.0;
+                let model = Model::new(doc, root);
                 doc.edit_rig(root, |rig| {
                     match (&args.copy_of, args.ready) {
                         (Some(_), Some(_)) => return Err("a new clip is either a copy or a ready one".into()),
                         (Some(old), None) => rig.copy_clip(old, &name)?,
-                        (None, Some(ready)) => rig.add_starter(ready, &name, space.unit)?,
+                        (None, Some(ready)) => rig.add_starter(ready, &name, model.space.unit)?,
                         (None, None) if args.create => rig.add_clip(&name)?,
                         (None, None) => known(rig, &name)?,
                     }
@@ -245,7 +121,7 @@ impl Toolbox {
                         clip.loops = args.loops.unwrap_or(clip.loops);
                         Ok(())
                     })?;
-                    args.changes.into_iter().try_for_each(|c| change(rig, &name, &space, c))?;
+                    args.changes.into_iter().try_for_each(|c| c.apply(rig, &name, &model))?;
                     if args.join {
                         rig.edit_clip(&name, |clip| {
                             clip.join();
@@ -253,7 +129,7 @@ impl Toolbox {
                         })?;
                     }
                     if args.mirror {
-                        rig.mirror_clip(&name)?;
+                        rig.mirror_clip(&name, &model.shape_keys)?;
                     }
                     if let Some(new) = &args.rename {
                         rig.rename_clip(&name, new)?;
@@ -264,7 +140,7 @@ impl Toolbox {
             })?;
         }
         let doc = self.session.lock().doc().clone();
-        let (root, rig) = doc.rig_of(args.id).ok_or("this object has no skeleton; fit a template first")?;
+        let (root, rig) = doc.rig_of(args.id).ok_or_else(|| no_skeleton(&doc, args.id))?;
         if args.delete {
             return Ok(ToolOutput::json(json!({ "clips": list(rig) })));
         }

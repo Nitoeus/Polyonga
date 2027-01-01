@@ -1,8 +1,10 @@
+mod along;
 mod animate;
 mod arrange;
 mod bake;
 mod catalog;
 mod check;
+mod clip_keys;
 mod clips;
 mod describe;
 mod edit;
@@ -10,13 +12,17 @@ mod file_schema;
 mod files;
 mod limits;
 mod mesh;
+mod opening;
 mod paint;
 mod palette;
 mod parts;
 mod preview;
+mod reference;
 mod rig;
+mod scatter;
 mod schema;
 mod sculpt;
+mod shape_keys;
 mod texture;
 mod topics;
 mod weights;
@@ -24,7 +30,7 @@ mod weights;
 pub use schema::{ToolDef, definitions};
 
 use crate::SharedSession;
-use polyonga_core::{Document, Evaluator, project};
+use polyonga_core::{Document, Evaluator, Session, project};
 use polyonga_render::Renderer;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -103,6 +109,7 @@ impl Toolbox {
             "delete_objects" => self.delete_objects(parse(args)?),
             "duplicate_objects" => self.duplicate_objects(parse(args)?),
             "boolean" => self.boolean(parse(args)?),
+            "cut_hole" => self.cut_hole(parse(args)?),
             "arrange_objects" => self.arrange_objects(parse(args)?),
             "measure" => self.measure(parse(args)?),
             "group_objects" => self.group_objects(parse(args)?),
@@ -111,6 +118,8 @@ impl Toolbox {
             "sculpt" => self.sculpt(parse(args)?),
             "unwrap" => self.unwrap_objects(parse(args)?),
             "set_texture" => self.set_texture(parse(args)?),
+            "scatter" => self.scatter(parse(args)?),
+            "set_reference" => self.set_reference(parse(args)?),
             "paint" => self.paint(parse(args)?),
             "bake" => self.bake(parse(args)?),
             "rig" => self.rig(parse(args)?),
@@ -136,6 +145,18 @@ impl Toolbox {
         let mut session = self.session.lock();
         session.set_gesture(false);
         session.edit(f)
+    }
+
+    /// Several edits that are one undo step, and that change nothing when one of them fails.
+    /// Shape keys follow after each of them, so they stay exact.
+    fn edit_in_steps<T>(
+        &mut self,
+        f: impl FnOnce(&mut Session, &mut Evaluator) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let evaluator = &mut self.evaluator;
+        let mut session = self.session.lock();
+        session.set_gesture(false);
+        session.edit_in_steps(|steps| f(steps, evaluator))
     }
 }
 

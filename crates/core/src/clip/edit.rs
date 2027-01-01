@@ -13,6 +13,15 @@ impl Clip {
         }
     }
 
+    /// Adds a key that goes on like the one before it. The end of a clip that repeats is its
+    /// start, so keys go there unless there is one at the end.
+    pub(crate) fn put_at(&mut self, bone: BoneId, key: Key) {
+        let is_end = self.loops && key.frame == self.length;
+        let has_key = self.track(bone).is_some_and(|t| t.key(key.frame).is_some());
+        let frame = if is_end && !has_key { 0 } else { key.frame };
+        self.put(bone, Key { frame, easing: self.easing_at(bone, frame), ..key });
+    }
+
     /// The way that a new key goes on with.
     pub(super) fn easing_at(&self, bone: BoneId, frame: u32) -> Easing {
         self.track(bone).map_or(Easing::default(), |t| t.easing_at(frame))

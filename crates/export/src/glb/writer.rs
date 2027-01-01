@@ -27,6 +27,8 @@ pub(super) struct Writer {
     pub skins: Vec<Value>,
     pub animations: Vec<Value>,
     pub hidden: Option<usize>,
+    /// Lists of directions that are all zero, by their length.
+    pub zeros: BTreeMap<usize, usize>,
     pub names: Names,
 }
 

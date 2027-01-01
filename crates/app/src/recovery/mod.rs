@@ -162,7 +162,7 @@ impl Recovery {
             Ok(())
         });
         ed.report(result);
-        ed.reset_modes();
+        ed.enter_project(session);
         ed.frame(session);
     }
 }

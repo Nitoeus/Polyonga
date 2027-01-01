@@ -35,6 +35,11 @@ impl I18n {
         table.get(key).map(String::as_str)
     }
 
+    /// One sentence about what the thing with this key does.
+    pub fn tip(self, key: &str) -> Option<&'static str> {
+        self.find(&format!("tip.{key}"))
+    }
+
     /// Text for `prefix.name`.
     pub fn sub(self, prefix: &str, name: &str) -> &'static str {
         self.t(&format!("{prefix}.{name}"))

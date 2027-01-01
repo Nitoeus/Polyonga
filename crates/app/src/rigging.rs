@@ -113,6 +113,12 @@ pub fn bone_name(i18n: I18n, name: &str) -> String {
     }
 }
 
+/// Name of what a track of a clip moves: a bone or a shape key.
+pub fn track_name(i18n: I18n, rig: &Rig, id: BoneId) -> String {
+    let shape = || rig.shape(id).map(|s| s.name.clone());
+    rig.get(id).map(|b| bone_name(i18n, &b.name)).or_else(shape).unwrap_or_default()
+}
+
 impl Editor {
     /// Skeleton of the selected model, or the only one there is.
     pub fn rig_target(&self, session: &Session) -> Option<(ObjectId, Arc<Rig>)> {

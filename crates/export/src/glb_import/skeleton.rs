@@ -1,6 +1,7 @@
 //! Skins of a file as skeletons. Skins that share bones become one.
 
 use super::file::{File, Result, damaged};
+use super::names::short;
 use super::tree::Tree;
 use crate::curve::{SHIFT_ERROR, TURN_ERROR};
 use glam::{Mat4, Quat, Vec3};
@@ -11,6 +12,10 @@ use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const MAX_BONES: usize = 256;
+/// Every skin belongs to at least one part.
+const MOST_SKINS: usize = 5000;
+/// Places of bones in all skins, and nodes that move them.
+const MOST_PLACES: usize = 4_000_000;
 
 pub struct Joint {
     pub node: usize,
@@ -28,6 +33,7 @@ struct Skin {
     joints: Vec<u16>,
 }
 
+#[derive(Default)]
 pub struct Skeleton {
     pub name: String,
     pub joints: Vec<Joint>,
@@ -41,15 +47,29 @@ pub struct Skeleton {
 impl Skeleton {
     /// Skeletons for some of the skins.
     pub fn find(file: &File, tree: &Tree, skins: &BTreeSet<usize>) -> Result<Vec<Self>> {
+        if skins.len() > MOST_SKINS {
+            return Err(format!("the model has more than {MOST_SKINS} parts"));
+        }
         let mut all = HashSet::new();
+        let mut places = 0_usize;
         for &skin in skins {
             let skin = file.parts.skins.get(skin).ok_or_else(|| damaged("a skin is missing"))?;
             if skin.joints.is_empty() || skin.joints.iter().any(|&j| j >= tree.parents.len()) {
                 return Err(damaged("a bone is missing"));
             }
             all.extend(skin.joints.iter().copied());
+            places = places.saturating_add(skin.inverse_bind_matrices.map_or(Ok(0), |i| file.count(i))?);
         }
-        let top = |joint: usize| tree.line(joint).filter(|i| all.contains(i)).last().unwrap_or(joint);
+        if places > MOST_PLACES {
+            return Err("the model is too large".into());
+        }
+        // The topmost joint of every node, parents first.
+        let mut tops: Vec<Option<usize>> = vec![None; tree.order.len()];
+        for &node in &tree.order {
+            let above = tree.parents[node].and_then(|p| tops[p]);
+            tops[node] = above.or_else(|| all.contains(&node).then_some(node));
+        }
+        let top = |joint: usize| tops[joint].unwrap_or(joint);
         let mut groups: Vec<(HashSet<usize>, Vec<usize>)> = Vec::new();
         for &skin in skins {
             let mut own: (HashSet<usize>, Vec<usize>) =
@@ -63,7 +83,16 @@ impl Skeleton {
             own.1.push(skin);
             groups.push(own);
         }
-        groups.iter().map(|(_, skins)| Self::new(file, tree, skins)).collect()
+        let mut out = Vec::new();
+        for (_, skins) in &groups {
+            let skeleton = Self::new(file, tree, skins)?;
+            places += skeleton.chain.len();
+            if places > MOST_PLACES {
+                return Err("the model is too large".into());
+            }
+            out.push(skeleton);
+        }
+        Ok(out)
     }
 
     fn new(file: &File, tree: &Tree, skins: &[usize]) -> Result<Self> {
@@ -71,7 +100,12 @@ impl Skeleton {
         if used.len() > MAX_BONES {
             return Err(format!("a skeleton needs 1 to {MAX_BONES} bones"));
         }
-        let nodes: Vec<usize> = tree.order.iter().copied().filter(|n| used.contains(n)).collect();
+        let sorted = |nodes: HashSet<usize>| {
+            let mut nodes: Vec<usize> = nodes.into_iter().collect();
+            nodes.sort_unstable_by_key(|&n| tree.rank[n]);
+            nodes
+        };
+        let nodes = sorted(used);
         let index: HashMap<usize, usize> = nodes.iter().enumerate().map(|(i, &n)| (n, i)).collect();
         let mut rests: Vec<Option<Mat4>> = vec![None; nodes.len()];
         let mut place = None;
@@ -113,10 +147,9 @@ impl Skeleton {
         let joints: Vec<Joint> = nodes.iter().enumerate().map(joint).collect();
         let named = skins.iter().map(|&s| &file.parts.skins[s].name).find(|n| !n.trim().is_empty());
         let above = tree.parents[nodes[0]].map(|p| &file.parts.nodes[p].name).filter(|n| !n.trim().is_empty());
-        let name = named.or(above).map_or("model", |n| n.trim()).to_owned();
+        let name = named.or(above).map_or("model", |n| short(n)).to_owned();
         let above: HashSet<usize> = nodes.iter().flat_map(|&n| tree.line(n)).collect();
-        let chain = tree.order.iter().copied().filter(|n| above.contains(n)).collect();
-        Ok(Self { name, joints, place: place.unwrap_or_default(), skins: out, chain })
+        Ok(Self { name, joints, place: place.unwrap_or_default(), skins: out, chain: sorted(above) })
     }
 
     /// How the points of a skin get into the space of the skeleton.
@@ -124,8 +157,8 @@ impl Skeleton {
         self.skins.get(&skin).map_or(Mat4::IDENTITY, |s| s.change)
     }
 
-    pub fn has(&self, skin: usize) -> bool {
-        self.skins.contains_key(&skin)
+    pub fn skins(&self) -> impl Iterator<Item = usize> {
+        self.skins.keys().copied()
     }
 
     pub fn weights(&self, skin: usize, bones: &[Influences]) -> Result<Weights> {
@@ -143,9 +176,9 @@ impl Skeleton {
 
     /// How the bones are turned and moved away from their rest while the nodes are at some
     /// places, and whether any of them has another size.
-    pub fn pose(&self, places: &[Mat4]) -> (Vec<(Quat, Vec3)>, bool) {
+    pub fn pose(&self, place: impl Fn(usize) -> Mat4) -> (Vec<(Quat, Vec3)>, bool) {
         let world = self.place.inverse();
-        let moves: Vec<Mat4> = self.joints.iter().map(|j| world * places[j.node] * j.back).collect();
+        let moves: Vec<Mat4> = self.joints.iter().map(|j| world * place(j.node) * j.back).collect();
         let mut has_sizes = false;
         let own = |(i, joint): (usize, &Joint)| {
             let own = joint.parent.map_or(moves[i], |p| moves[p].inverse() * moves[i]);
@@ -174,7 +207,7 @@ impl Skeleton {
             let bend = vector(&extras(i)["bend"]).and_then(|b| rest.transform_vector3(b).try_normalize());
             Bone {
                 id: i as u16,
-                name: file.parts.nodes[*node].name.clone(),
+                name: short(&file.parts.nodes[*node].name).to_owned(),
                 parent: parent.map(|p| p as u16),
                 head: rest.w_axis.truncate(),
                 tail,

@@ -4,7 +4,8 @@ use crate::editor::Editor;
 use glam::{Mat4, Vec3};
 use polyonga_core::geometry::{Axis, MeshOp};
 use polyonga_core::{ObjectId, Session, project};
-pub(super) fn selected(session: &Session) -> Result<Vec<ObjectId>, String> {
+
+pub(crate) fn selected(session: &Session) -> Result<Vec<ObjectId>, String> {
     let ids = session.doc().top_level(&session.selection);
     if ids.is_empty() { Err("select something first".into()) } else { Ok(ids) }
 }
@@ -40,6 +41,9 @@ pub(super) fn delete(ed: &mut Editor, session: &mut Session) -> Result<(), Strin
     };
     if let Some(knife) = &mut edit.knife {
         knife.take_back();
+        return Ok(());
+    }
+    if edit.is_cutting() {
         return Ok(());
     }
     let Some(mesh) = edit.mesh(session.doc()) else { return Ok(()) };

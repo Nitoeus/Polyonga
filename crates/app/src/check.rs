@@ -34,7 +34,7 @@ impl MeshCheck {
 
 pub fn repair(ed: &mut Editor, session: &mut Session) -> Result<(), String> {
     let [id] = session.selection[..] else { return Err("select one shape first".into()) };
-    let evaluated = ed.evaluator.object(session.doc(), id);
+    let evaluated = ed.evaluator.finished(session.doc(), id);
     if session.edit(|doc| doc.repair(id, &evaluated))? {
         let text = ed.i18n().t("mesh.converted");
         ed.toasts.info(text);

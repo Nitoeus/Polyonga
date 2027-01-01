@@ -1,3 +1,4 @@
+use super::text_params;
 use crate::actions::Action;
 use crate::draw2d::Draw2d;
 use crate::editor::Editor;
@@ -132,6 +133,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, id: ObjectId, shape: &mut Shape) {
             f.count("sides", &mut s.sides, 3, 32);
             path(ui, ed, &mut s.points);
         }
+        Shape::Text(s) => text_params::show(ui, ed, id, s),
         Shape::Mesh(_) => {}
     }
 }

@@ -116,6 +116,13 @@ pub fn click(ui: &mut Ui, label: &str) {
     ui.run();
 }
 
+/// Scrolls to a button of a long panel first, because hidden ones cannot be clicked.
+pub fn reach(ui: &mut Ui, label: &str) {
+    ui.get_by_role_and_label(Role::Button, label).scroll_to_me();
+    ui.run();
+    click(ui, label);
+}
+
 /// Position inside of the 3D view, from 0 to 1.
 pub fn in_view(ui: &Ui, x: f32, y: f32) -> Pos2 {
     let rect = ui.get_by_label("3D view").rect();

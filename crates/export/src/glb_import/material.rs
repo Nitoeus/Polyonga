@@ -2,6 +2,7 @@
 
 use super::file::{File, Result, damaged};
 use super::format::{Material, TextureUse};
+use super::names::short;
 use super::notes::{self, Notes};
 use crate::obj_import::closest;
 use glam::{Affine2, Vec2};
@@ -87,18 +88,21 @@ impl Materials {
             return Ok(known);
         }
         if let Entry::Vacant(entry) = self.files.entry(source) {
-            entry.insert(load(file, notes, source)?);
+            let is_full = self.pixels > MAX_PIXELS;
+            notes.add_if(is_full, notes::PICTURES);
+            entry.insert(if is_full { None } else { load(file, notes, source)? });
         }
         let mut out = None;
         if let Some(image) = self.files.get(&source).and_then(Option::as_ref) {
             self.pixels += image.pixels().len();
             if self.pixels > MAX_PIXELS {
                 notes.add(notes::PICTURES);
+                self.files.insert(source, None);
             } else {
                 let mut image = image.clone();
                 tint(&mut image, factor, is_solid);
                 notes.add_if(!image.is_opaque(), notes::HOLES);
-                let name = &file.parts.images[source].name;
+                let name = short(&file.parts.images[source].name);
                 out = Some(doc.add_image(if name.is_empty() { "picture" } else { name }, image));
             }
         }
@@ -115,11 +119,7 @@ fn load(file: &File, notes: &mut Notes, source: usize) -> Result<Option<Image>> 
         return Ok(None);
     };
     let (bytes, _) = file.view(view)?;
-    if bytes.starts_with(&[0xFF, 0xD8]) {
-        notes.add(notes::JPEG);
-        return Ok(None);
-    }
-    Ok(match Image::from_png(bytes) {
+    Ok(match Image::decode(bytes) {
         Ok(image) if !image.pixels().is_empty() => Some(image),
         Ok(_) => None,
         Err(e) => {
@@ -158,7 +158,7 @@ fn swatch(material: &Material, has_picture: bool) -> Swatch {
         }
         glow /= brightest(color).max(1e-3);
     }
-    let name = material.name.trim();
+    let name = short(&material.name);
     let mut out = Swatch::new(if name.is_empty() { "material" } else { name }, Rgb::from_linear(color));
     // The number of a picture for metal says nothing about most of the surface.
     let has_map = surface.metallic_roughness_texture.is_some();

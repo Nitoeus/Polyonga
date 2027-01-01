@@ -1,7 +1,7 @@
 //! Clips as a part of their skeleton.
 
 use super::{Clip, Key, MAX_CLIPS, Result};
-use crate::rig::{BoneId, Rig, mirrored};
+use crate::rig::{BoneId, Rig, mirrored, other_shape, shape_key};
 use glam::{Quat, Vec3};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -67,11 +67,30 @@ impl Rig {
         Ok(())
     }
 
-    /// Lets the left side do what the right side did, and the other way round.
-    pub fn mirror_clip(&mut self, name: &str) -> Result {
+    /// Lets one shape key do what another one does, in clips where it does nothing yet.
+    pub(crate) fn copy_tracks(&mut self, from: BoneId, to: BoneId) {
+        for clip in &mut self.clips {
+            if let Some(mut track) = clip.track(from).filter(|_| clip.track(to).is_none()).cloned() {
+                track.bone = to;
+                Arc::make_mut(clip).tracks.push(track);
+            }
+        }
+    }
+
+    /// Lets the left side do what the right side did, and the other way round. `shapes` are the
+    /// names of all shape keys of the model, which may not be in any clip yet.
+    pub fn mirror_clip(&mut self, name: &str, shapes: &[String]) -> Result {
         let i = self.clip_index(name)?;
+        let others = self.clips[i].tracks.iter().filter_map(|t| other_shape(&self.shape(t.bone)?.name));
+        for other in others.filter(|other| shapes.contains(other)).collect::<Vec<_>>() {
+            self.shape_id(&other)?;
+        }
         let mut clip = Clip::clone(&self.clips[i]);
         for track in &mut clip.tracks {
+            if self.shape(track.bone).is_some() {
+                track.bone = self.shape_twin(track.bone).unwrap_or(track.bone);
+                continue;
+            }
             track.bone = self.twin(track.bone).map_or(track.bone, |twin| twin.id);
             track.change(|key| {
                 key.turn = mirrored(key.turn);
@@ -97,21 +116,19 @@ impl Rig {
                 (bone.turn, bone.shift) = track.at(frame, clip.length, clip.loops);
             }
         }
+        out.take_values(clip, frame);
         out
     }
 
-    /// Writes the pose of some bones into a clip. The end of a clip that repeats is its
-    /// start, so keys go there unless there is one at the end.
+    /// Writes the pose of some bones and shape keys into a clip.
     pub fn key_bones(&mut self, name: &str, frame: u32, pose: &Rig, bones: &[BoneId]) -> Result {
-        let posed: Vec<_> = pose.bones.iter().filter(|b| bones.contains(&b.id)).collect();
+        let posed = pose.bones.iter().filter(|b| bones.contains(&b.id));
+        let posed = posed.map(|b| (b.id, Key { frame, turn: b.turn, shift: b.shift, easing: Default::default() }));
+        let shaped = pose.shapes().iter().filter(|s| bones.contains(&s.id) && self.shape(s.id).is_some());
+        let shaped = shaped.filter_map(|s| Some((s.id, shape_key(frame, s.value?))));
+        let keys: Vec<_> = posed.chain(shaped).collect();
         self.edit_clip(name, |clip| {
-            for bone in posed {
-                let is_end = clip.loops && frame == clip.length;
-                let has_key = clip.track(bone.id).is_some_and(|t| t.key(frame).is_some());
-                let frame = if is_end && !has_key { 0 } else { frame };
-                let easing = clip.easing_at(bone.id, frame);
-                clip.put(bone.id, Key { frame, turn: bone.turn, shift: bone.shift, easing });
-            }
+            keys.into_iter().for_each(|(id, key)| clip.put_at(id, key));
             Ok(())
         })
     }
@@ -134,28 +151,33 @@ impl Rig {
     pub fn bones_of(&self, clip: &Clip) -> Vec<BoneId> {
         let is_used =
             |b: &&crate::rig::Bone| clip.track(b.id).is_some() || b.turn != Quat::IDENTITY || b.shift != Vec3::ZERO;
-        self.bones.iter().filter(is_used).map(|b| b.id).collect()
+        let shapes = self.shapes().iter().map(|s| s.id).filter(|&id| clip.track(id).is_some());
+        self.bones.iter().filter(is_used).map(|b| b.id).chain(shapes).collect()
     }
 
     /// Takes over the clips of a skeleton with bones of the same names.
     pub(crate) fn take_clips(&mut self, old: &Rig) {
-        let new = |id| old.get(id).and_then(|b| self.find(&b.name)).map(|b| b.id);
+        let bone = |id| old.get(id).and_then(|b| self.find(&b.name)).map(|b| b.id);
+        let new = |id| bone(id).or_else(|| old.shape(id).map(|s| s.id));
         let with_bones = |clip: &Arc<Clip>| {
             let mut clip = Clip::clone(clip);
             clip.tracks.retain_mut(|t| new(t.bone).map(|id| t.bone = id).is_some());
             Arc::new(clip)
         };
         self.clips = old.clips.iter().map(with_bones).collect();
+        self.shapes = old.shapes.clone();
     }
 
     /// Forgets bones that are gone.
     pub(crate) fn clean_clips(&mut self) {
-        let ids: HashSet<BoneId> = self.bones.iter().map(|b| b.id).collect();
+        let bones = self.bones.iter().map(|b| b.id);
+        let ids: HashSet<BoneId> = bones.chain(self.shapes().iter().map(|s| s.id)).collect();
         for clip in &mut self.clips {
             if clip.tracks.iter().any(|t| !ids.contains(&t.bone)) {
                 Arc::make_mut(clip).tracks.retain(|t| ids.contains(&t.bone));
             }
         }
+        self.clean_shapes();
     }
 
     pub(crate) fn validate_clips(&self) -> Result {

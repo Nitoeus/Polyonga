@@ -4,6 +4,8 @@ use super::Reader;
 use super::file::{File, Result, damaged};
 use super::format::Primitive;
 use super::material::Look;
+use super::morph::{Form, Ways, drop_idle};
+use super::polygon::{Cutter, MOST_SIDES};
 use super::{notes, quads};
 use crate::obj_import::MAX_FACES;
 use glam::{Mat4, Vec2, Vec3};
@@ -12,8 +14,8 @@ use polyonga_core::geometry::{Mesh, Shape, shading};
 use polyonga_core::{Document, ImageId, Object, ObjectId, Transform};
 use std::collections::HashMap;
 
-/// Place and joints of a point as bits.
-type Point = ([u32; 3], [(u16, u32); MAX_BONES]);
+/// Place and joints of a point as bits, and what shape keys do to it.
+type Point = ([u32; 3], [(u16, u32); MAX_BONES], u64);
 
 /// A part of a shape with one picture, in triangles.
 #[derive(Clone, Default)]
@@ -26,16 +28,25 @@ pub struct Piece {
     normals: Vec<Vec3>,
     /// Joints of the skin for every point.
     pub bones: Vec<Influences>,
+    /// Shape keys of the file that change this part.
+    pub forms: Vec<Form>,
     known: HashMap<Point, u32>,
 }
 
 impl Piece {
     pub fn transform(&mut self, by: Mat4) {
         self.mesh.transform(by);
+        let moves = self.forms.iter_mut().flat_map(|f| &mut f.moves);
+        moves.for_each(|m| *m = by.transform_vector3(*m));
         if by.determinant() < 0.0 {
             // Mirrored faces turn around, and their corners with them.
-            self.layout.as_chunks_mut::<3>().0.iter_mut().for_each(|c| c.reverse());
-            self.normals.as_chunks_mut::<3>().0.iter_mut().for_each(|c| c.reverse());
+            let mut start = 0;
+            for face in &self.mesh.faces {
+                let corners = start..start + face.verts.len();
+                self.layout[corners.clone()].reverse();
+                self.normals[corners.clone()].reverse();
+                start = corners.end;
+            }
         }
     }
 
@@ -46,7 +57,9 @@ impl Piece {
         parent: Option<ObjectId>,
         transform: Transform,
     ) -> Result<ObjectId> {
-        quads::join(&mut self.mesh, &mut self.layout, &mut self.normals);
+        if self.mesh.faces.iter().all(|f| f.verts.len() == 3) {
+            quads::join(&mut self.mesh, &mut self.layout, &mut self.normals, &self.forms);
+        }
         let smooth = shading::adopt(&mut self.mesh, &self.normals);
         let mut object = Object::new(name, Some(Shape::Mesh(self.mesh.into())));
         (object.parent, object.transform, object.colors, object.smooth) = (parent, transform, self.colors, smooth);
@@ -56,14 +69,20 @@ impl Piece {
         if is_used || self.picture.is_some() {
             doc.set_layout(id, self.layout, self.picture)?;
         }
+        for form in self.forms {
+            let name = doc.insert_morph(id, &form.name, form.moves)?;
+            doc.set_morph(id, &name, form.value)?;
+        }
         Ok(id)
     }
 
-    fn point(&mut self, position: Vec3, bones: Influences) -> u32 {
+    fn point(&mut self, position: Vec3, bones: Influences, ways: &Ways, v: u32) -> u32 {
         // Files repeat points where colors, normals or pictures change.
-        let key = ((position + Vec3::ZERO).to_array().map(f32::to_bits), bones.map(|(b, share)| (b, share.to_bits())));
+        let place = (position + Vec3::ZERO).to_array().map(f32::to_bits);
+        let key = (place, bones.map(|(b, share)| (b, share.to_bits())), ways.mark(v));
         *self.known.entry(key).or_insert_with(|| {
             self.bones.push(bones);
+            ways.add_to(&mut self.forms, v);
             self.mesh.push_vertex(position)
         })
     }
@@ -73,16 +92,17 @@ impl Reader<'_> {
     /// The parts of a shape, one for each picture. Invisible ones are left out.
     pub fn pieces(&mut self, index: usize) -> Result<Vec<Piece>> {
         if let Some((faces, known)) = self.meshes.get(&index) {
-            let (faces, known) = (*faces, known.clone());
+            let (faces, mut known) = (*faces, known.clone());
             self.count_faces(faces)?;
+            self.count_again(&mut known);
             return Ok(known);
         }
         let file = self.file;
         let before = self.faces;
         let mesh = file.parts.meshes.get(index).ok_or_else(|| damaged("a shape is missing"))?;
         let mut pieces: Vec<Piece> = Vec::new();
+        let forms = self.forms(mesh);
         for primitive in &mesh.primitives {
-            self.notes.add_if(!primitive.targets.is_empty(), notes::FORMS);
             let look = self.materials.look(file, &mut self.doc, &mut self.notes, primitive.material)?;
             if look.is_hidden {
                 self.notes.add(notes::HIDDEN);
@@ -96,15 +116,23 @@ impl Reader<'_> {
             self.notes.add_if(primitive.attributes.contains_key("COLOR_0"), notes::VERTEX_COLORS);
             let position = primitive.attributes.get("POSITION").ok_or_else(|| damaged("a shape has no points"))?;
             let count = file.count(primitive.indices.unwrap_or(*position))?;
-            self.count_faces(if mode == 4 { count / 3 } else { count.saturating_sub(2) })?;
+            self.count_faces(match (primitive.sides.len(), mode) {
+                (0, 4) => count / 3,
+                (0, _) => count.saturating_sub(2),
+                // Large ones become triangles.
+                _ => primitive.sides.iter().map(|&s| s as usize).map(|s| if s > MOST_SIDES { s - 2 } else { 1 }).sum(),
+            })?;
             let i = pieces.iter().position(|p| p.picture == look.picture).unwrap_or_else(|| {
-                pieces.push(Piece { picture: look.picture, ..Piece::default() });
+                pieces.push(Piece { picture: look.picture, forms: forms.clone(), ..Piece::default() });
                 pieces.len() - 1
             });
-            fill(&mut pieces[i], file, primitive, &look, mode)?;
+            let more = fill(&mut pieces[i], file, primitive, &look, mode, &mut self.cutter)?;
+            self.count_faces(more)?;
+            self.notes.add_if(self.cutter.is_rough, notes::CORNERS);
         }
         pieces.retain(|p| !p.mesh.faces.is_empty());
         pieces.iter_mut().for_each(|p| p.known = HashMap::new());
+        drop_idle(&mut pieces);
         self.meshes.insert(index, (self.faces - before, pieces.clone()));
         Ok(pieces)
     }
@@ -115,7 +143,16 @@ impl Reader<'_> {
     }
 }
 
-fn fill(piece: &mut Piece, file: &File, primitive: &Primitive, look: &Look, mode: u32) -> Result {
+/// Adds the faces to a piece. Returns how many more there are than were counted before, because
+/// some had to be cut.
+fn fill(
+    piece: &mut Piece,
+    file: &File,
+    primitive: &Primitive,
+    look: &Look,
+    mode: u32,
+    cutter: &mut Cutter,
+) -> Result<usize> {
     let find = |name: &str| primitive.attributes.get(name).copied();
     let positions = file.vectors(find("POSITION").unwrap_or(usize::MAX))?;
     let normals = find("NORMAL").map(|i| file.vectors(i)).transpose()?;
@@ -136,21 +173,40 @@ fn fill(piece: &mut Piece, file: &File, primitive: &Primitive, look: &Look, mode
         Some(i) => file.indices(i, ("SCALAR", 1))?,
         None => (0..positions.len() as u32).collect(),
     };
-    for corners in triangles(&indices, mode) {
-        let corners = corners.map(|v| v as usize);
-        if corners.iter().any(|&v| v >= positions.len()) {
+    let ways = Ways::read(file, primitive, &indices, positions.len(), piece.forms.len())?;
+    let mut add = |corners: &[u32]| -> Result {
+        if corners.iter().any(|&v| v as usize >= positions.len()) {
             return Err(damaged("a face uses a point that does not exist"));
         }
-        let verts = corners.map(|v| piece.point(positions[v], bones[v]));
-        if verts[0] == verts[1] || verts[1] == verts[2] || verts[2] == verts[0] {
-            continue;
+        let point = |v: u32| piece.point(positions[v as usize], bones[v as usize], &ways, v);
+        let verts: Vec<u32> = corners.iter().copied().map(point).collect();
+        let is_twice = |i: usize| verts[..i].contains(&verts[i]);
+        if (1..verts.len()).any(is_twice) {
+            return Ok(());
         }
         let flat = piece.mesh.area_vector(&verts);
         piece.mesh.push_face(verts, slot);
-        piece.normals.extend(corners.map(|v| normals.as_ref().map_or(flat, |n| n[v])));
-        piece.layout.extend(corners.map(|v| layout.as_ref().map_or(Vec2::ZERO, |l| l[v])));
+        let corners = || corners.iter().map(|&v| v as usize);
+        piece.normals.extend(corners().map(|v| normals.as_ref().map_or(flat, |n| n[v])));
+        piece.layout.extend(corners().map(|v| layout.as_ref().map_or(Vec2::ZERO, |l| l[v])));
+        Ok(())
+    };
+    if primitive.sides.is_empty() {
+        triangles(&indices, mode).iter().try_for_each(|t| add(t))?;
+        return Ok(0);
     }
-    Ok(())
+    let mut more = 0;
+    let mut rest = &indices[..];
+    for &sides in &primitive.sides {
+        let (corners, others) = rest.split_at_checked(sides as usize).ok_or_else(|| damaged("numbers are missing"))?;
+        rest = others;
+        let faces = cutter.cut(corners, &positions);
+        if sides as usize <= MOST_SIDES {
+            more += faces.len().saturating_sub(1);
+        }
+        faces.iter().try_for_each(|face| add(face))?;
+    }
+    Ok(more)
 }
 
 /// Corners of all triangles, however they are listed: one by one, as a strip or as a fan.

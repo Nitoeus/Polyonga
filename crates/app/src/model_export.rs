@@ -1,4 +1,4 @@
-//! Window for GLB files, with a look at everything that ends up in them.
+//! Window for GLB and FBX files, with a look at everything that ends up in them.
 
 use crate::dialogs::footer;
 use crate::editor::Editor;
@@ -9,7 +9,7 @@ use crate::widgets::{check, number, primary_button, row, tabs};
 use eframe::egui::{self, ColorImage, RichText, TextureHandle, TextureOptions, Ui, vec2};
 use polyonga_core::geometry::topology::unique_edges;
 use polyonga_core::{ObjectId, Session};
-use polyonga_export::{Collision, Engine, MAX_LEVELS, Options, Package, Pivot, Summary};
+use polyonga_export::{Collision, Engine, Format, MAX_LEVELS, Options, Package, Pivot, Summary};
 use polyonga_render::picture::Shot;
 use polyonga_render::{Backdrop, Camera, Frame, Light, Line, Renderer};
 
@@ -32,6 +32,7 @@ struct Input {
 }
 
 pub struct ModelDialog {
+    format: Format,
     camera: Camera,
     light: Light,
     only_selected: bool,
@@ -41,8 +42,8 @@ pub struct ModelDialog {
 }
 
 impl ModelDialog {
-    pub fn new(camera: Camera, light: Light, only_selected: bool) -> Self {
-        Self { camera, light, only_selected, look: Look::Level(0), package: None, picture: None }
+    pub fn new(format: Format, camera: Camera, light: Light, only_selected: bool) -> Self {
+        Self { format, camera, light, only_selected, look: Look::Level(0), package: None, picture: None }
     }
 
     /// The files as they would be written now.
@@ -53,7 +54,8 @@ impl ModelDialog {
     /// Returns whether the window stays open.
     pub fn show(&mut self, ui: &mut Ui, ed: &mut Editor, session: &Session, renderer: &mut Renderer) -> bool {
         let (i18n, theme) = (ed.i18n(), ed.theme());
-        ui.heading(i18n.t("export.title"));
+        let (title, hints) = texts(self.format);
+        ui.heading(i18n.t(title));
         ui.add_space(4.0);
         let mut engine = ed.settings.export.engine;
         tabs(ui, &theme, &mut engine, &Engine::ALL.map(|e| (e, i18n.sub("export", e.id()))));
@@ -72,8 +74,7 @@ impl ModelDialog {
             ui.add_space(GAP);
             ui.vertical(|ui| self.settings(ui, ed, session));
         });
-        let hint = i18n.sub("export", ["any_hint", "unity_hint", "unreal_hint", "godot_hint"][engine as usize]);
-        ui.label(RichText::new(hint).small().weak());
+        ui.label(RichText::new(i18n.t(hints[engine as usize])).small().weak());
         let mut open = true;
         footer(ui, |ui| {
             let is_ready = self.package().is_some();
@@ -81,7 +82,7 @@ impl ModelDialog {
             if save.clicked()
                 && let Some((_, Ok(package))) = self.package.take()
             {
-                ed.files.push(FileTask::SaveModel(Box::new(package)));
+                ed.files.push(FileTask::SaveModel(self.format, Box::new(package)));
                 open = false;
             }
             open &= !ui.button(i18n.t("action.cancel")).clicked();
@@ -189,6 +190,15 @@ impl ModelDialog {
     }
 }
 
+/// Keys of the title and of what to know about every engine.
+fn texts(format: Format) -> (&'static str, [&'static str; 4]) {
+    if format == Format::Fbx {
+        let hints = ["export.fbx_any_hint", "export.fbx_unity_hint", "export.fbx_unreal_hint", "export.fbx_godot_hint"];
+        return ("export.fbx_title", hints);
+    }
+    ("export.title", ["export.any_hint", "export.unity_hint", "export.unreal_hint", "export.godot_hint"])
+}
+
 /// All pictures show the same place, so that the versions can be compared.
 fn paint(
     package: &Package,
@@ -218,6 +228,7 @@ fn paint(
         lines: &[],
         lines_on_top: &lines,
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     renderer.render_image([size; 2], &frame)

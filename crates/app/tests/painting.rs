@@ -99,6 +99,10 @@ fn every_stroke_is_one_step() {
 fn both_views_show_the_stroke() {
     let mut ui = open();
     paint(&mut ui, "sphere");
+    assert!(ui.query_by_label("UV view").is_none(), "the flat surface is only shown when asked for");
+    let whole = ui.get_by_label("3D view").rect();
+    click(&mut ui, "Model + UV");
+    assert!(ui.get_by_label("UV view").rect().width() < whole.width());
     painting(&mut ui).strength = 0.7;
     let from = in_view(&ui, 0.45, 0.45);
     ui.hover_at(from);
@@ -139,6 +143,7 @@ fn both_views_show_the_stroke() {
     ui.drop_at(from);
     ui.run();
     act(&mut ui, Action::TogglePainting);
+    click(&mut ui, "Model + UV");
     painting(&mut ui).color = RED;
     ui.hover_at(in_view(&ui, 0.02, 0.97));
     ui.run();
@@ -200,7 +205,75 @@ fn tools_do_what_they_say() {
     shot(&mut ui, "paint_tools");
     click(&mut ui, "Done");
     assert!(ui.state().editor.painting.is_none());
-    ui.get_by_role_and_label(Role::Button, "Paint on the model");
+    ui.get_by_role_and_label(Role::Button, "Paint with a brush");
+}
+
+#[test]
+fn a_click_chooses_what_is_painted() {
+    let mut ui = start(vec2(1360.0, 840.0), Lang::Tr, true);
+    let shared = ui.state().shared.clone();
+    let ids = {
+        let mut session = shared.lock();
+        let ids = session.edit(|doc| {
+            let mut add = |x: f32| {
+                let mut object = Object::new("box", Some(shape("box")));
+                object.transform.position.x = x;
+                doc.add(object)
+            };
+            let ids = [add(-1.0)?, add(1.0)?];
+            doc.group(&ids, "pair", glam::Vec3::ZERO)?;
+            Ok(ids)
+        });
+        session.selection.clear();
+        ui.state_mut().editor.frame(&session);
+        ids.unwrap()
+    };
+    act(&mut ui, Action::Enter(Workspace::Color));
+    shot(&mut ui, "color_page");
+    click(&mut ui, "Fırçayla boya");
+    ui.get_by_label("Şimdi boyayacağın parçaya tıkla.");
+    assert_eq!(ui.state().editor.tool, Tool::Canvas);
+    shot(&mut ui, "color_choose");
+    act(&mut ui, Action::Deselect);
+    assert_eq!(ui.state().editor.tool, Tool::Select);
+    click(&mut ui, "Fırçayla boya");
+    let place = at(&ui, glam::vec3(1.0, 0.5, 0.5));
+    click_at(&mut ui, place);
+    assert_eq!(shared.lock().selection, [ids[1]], "one part of the group");
+    assert_eq!(painting(&mut ui).id, ids[1]);
+}
+
+#[test]
+fn the_panel_explains_and_remembers() {
+    let mut ui = start(vec2(1360.0, 840.0), Lang::Tr, true);
+    paint(&mut ui, "sphere");
+    let middle = in_view(&ui, 0.5, 0.5);
+    drag(&mut ui, middle, middle + vec2(60.0, 0.0));
+    painting(&mut ui).color = Rgb([20, 90, 200]);
+    drag(&mut ui, middle + vec2(0.0, 60.0), middle + vec2(60.0, 60.0));
+    assert_eq!(ui.state().editor.used_colors, [Rgb([20, 90, 200]), RED]);
+    shot(&mut ui, "paint_panel");
+    reach(&mut ui, &RED.hex());
+    assert_eq!(painting(&mut ui).color, RED);
+
+    let before = painting(&mut ui).radius;
+    ui.key_press(Key::CloseBracket);
+    ui.run();
+    let larger = painting(&mut ui).radius;
+    assert!((larger / before - 1.2).abs() < 1e-3, "{before} {larger}");
+    for _ in 0..60 {
+        ui.key_press(Key::OpenBracket);
+        ui.step();
+    }
+    let sizes = painting(&mut ui).sizes();
+    assert_eq!(painting(&mut ui).radius, *sizes.start());
+    ui.get_by_role_and_label(Role::SpinButton, "Boyut (m)");
+    click(&mut ui, "Sil");
+    shot(&mut ui, "paint_erase");
+    act(&mut ui, Action::TogglePainting);
+    ui.key_press(Key::CloseBracket);
+    ui.run();
+    assert!(ui.state().editor.painting.is_none());
 }
 
 #[test]
@@ -276,7 +349,8 @@ fn painting_fits_into_a_small_window() {
     let done = ui.get_by_role_and_label(Role::Button, "Bitti").rect();
     assert!(done.right() < 800.0 && done.bottom() < 540.0);
     for name in ["Fırça", "Doldur", "Yumuşat", "Sil"] {
-        assert!(ui.get_by_role_and_label(Role::Button, name).rect().right() < done.left(), "{name}");
+        let card = ui.get_by_role_and_label(Role::Button, name).rect();
+        assert!(card.top() > done.bottom() && card.right() < 800.0 && card.bottom() < 540.0, "{name} {card}");
     }
 }
 
@@ -288,7 +362,7 @@ fn painting_is_quick() {
     let ms = |start: Instant| start.elapsed().as_secs_f32() * 1000.0;
     let rounds = [(0.05, false), (0.2, false), (1.0, false), (0.05, true), (0.2, true), (1.0, true)];
     for (round, (radius, is_split)) in rounds.into_iter().enumerate() {
-        ui.state_mut().editor.open_uv(is_split);
+        ui.state_mut().editor.uv.is_split = is_split;
         ui.run();
         let brush = painting(&mut ui);
         // Another color each time, so that there is something to change.

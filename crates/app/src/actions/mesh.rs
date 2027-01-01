@@ -22,7 +22,7 @@ pub(super) fn toggle(ed: &mut Editor, session: &mut Session) -> Result {
         let text = ed.i18n().t("mesh.converted");
         ed.toasts.info(text);
     }
-    if matches!(ed.tool, Tool::Select | Tool::Paint | Tool::Pick | Tool::Measure) {
+    if matches!(ed.tool, Tool::Select | Tool::Paint | Tool::Pick | Tool::Canvas | Tool::Measure) {
         ed.tool = Tool::Move;
     }
     Ok(())
@@ -58,13 +58,27 @@ pub(super) fn toggle_soft(ed: &mut Editor) {
 pub(super) fn toggle_knife(ed: &mut Editor, session: &Session) {
     if let Some(edit) = &mut ed.mesh_edit {
         edit.knife = if edit.knife.is_some() { None } else { Some(Knife::new(session.revision())) };
-        edit.adjust = None;
+        (edit.adjust, edit.cut) = (None, None);
     }
+}
+
+/// Starts to edit the selected shape first, when that did not happen yet.
+pub(super) fn toggle_cut(ed: &mut Editor, session: &mut Session) -> Result {
+    if ed.mesh_edit.is_none() {
+        toggle(ed, session)?;
+    }
+    if ed.tool == Tool::Measure {
+        ed.set_tool(Tool::Move);
+    }
+    if let Some(edit) = &mut ed.mesh_edit {
+        edit.toggle_cut(session);
+    }
+    Ok(())
 }
 
 pub(super) fn finish_knife(ed: &mut Editor, session: &mut Session) -> Result {
     let Some(edit) = &mut ed.mesh_edit else { return Ok(()) };
-    let Some(knife) = edit.knife.take() else { return Ok(()) };
+    let Some(knife) = edit.knife.take() else { return edit.finish_cut(session) };
     edit.run(session, MeshOp::Cut { points: knife.points })
 }
 
@@ -77,7 +91,7 @@ pub(super) fn back_to_shape(ed: &mut Editor, session: &mut Session) -> Result {
 
 pub(super) fn apply_modifiers(ed: &mut Editor, session: &mut Session) -> Result {
     let [id] = session.selection[..] else { return Err("select one shape first".into()) };
-    let evaluated = ed.evaluator.object(session.doc(), id);
+    let evaluated = ed.evaluator.finished(session.doc(), id);
     session.edit(|doc| doc.make_editable(id, &evaluated))?;
     if let Some(edit) = &mut ed.mesh_edit {
         edit.clear();

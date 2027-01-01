@@ -72,7 +72,7 @@ fn the_light_changes_the_view_only() {
 fn the_turntable_is_saved() {
     let mut ui = open();
     boxes(&mut ui);
-    click(&mut ui, "Turntable…");
+    reach(&mut ui, "Turntable…");
     assert!(matches!(ui.state().editor.dialog, Some(Dialog::Picture(_))));
     ui.get_by_role_and_label(Role::SpinButton, "Seconds");
     shot(&mut ui, "turntable");

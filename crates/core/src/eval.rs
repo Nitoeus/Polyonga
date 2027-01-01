@@ -1,5 +1,6 @@
 use crate::document::Document;
 pub use crate::evaluated::Evaluated;
+use crate::morph::Shaped;
 use crate::object::{BooleanRef, Object, ObjectId, ObjectModifier};
 use crate::painted::Carried;
 use crate::rig::{Bound, Rig};
@@ -56,7 +57,8 @@ impl Layout {
     }
 }
 
-/// How a model with a skeleton is shown.
+/// How a model with a skeleton is shown. Its shape keys have the values of the project, unless
+/// those of the skeleton replace them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stance {
     /// Without any pose.
@@ -71,31 +73,46 @@ pub enum Stance {
 #[derive(Default)]
 pub struct Evaluator {
     cache: HashMap<ObjectId, CacheEntry>,
+    /// The last object that was built for every number of linked copies, which often have
+    /// the same mesh.
+    twins: HashMap<u32, ObjectId>,
     pub(crate) carried: HashMap<ObjectId, Carried>,
     pub(crate) bound: HashMap<ObjectId, Bound>,
+    pub(crate) shaped: HashMap<ObjectId, Shaped>,
 }
 
 impl Evaluator {
-    /// Mesh of an object at rest, without the pose of its skeleton.
+    /// Mesh of an object at rest, without its shape keys and the pose of its skeleton.
     pub fn object(&mut self, doc: &Document, id: ObjectId) -> Arc<Evaluated> {
         let Some(object) = doc.get(id) else { return Arc::default() };
         // Operands are always children, so this recursion follows the tree and ends.
         let operands: Vec<(Arc<Evaluated>, Mat4)> = object
             .boolean_operands()
-            .map(|c| (self.object(doc, c), doc.get(c).map_or(Mat4::IDENTITY, |o| o.transform.matrix())))
+            .map(|c| (self.shown(doc, c, None), doc.get(c).map_or(Mat4::IDENTITY, |o| o.transform.matrix())))
             .collect();
         let layout = Layout::of(doc, object);
-        if let Some(entry) = self.cache.get(&id) {
+        let is_equal = |entry: &&CacheEntry| {
             let same_object = Arc::ptr_eq(&entry.object, object) || entry.object.same_geometry(object);
             let same_operands = entry.operands.len() == operands.len()
                 && entry.operands.iter().zip(&operands).all(|(a, b)| Arc::ptr_eq(&a.0, &b.0) && a.1 == b.1);
-            if same_object && same_operands && entry.layout == layout {
-                return entry.result.clone();
-            }
+            same_object && same_operands && entry.layout == layout
+        };
+        if let Some(entry) = self.cache.get(&id).filter(is_equal) {
+            return entry.result.clone();
         }
-        let result = Arc::new(evaluate(object, &operands, layout));
+        let number = object.link.or(object.part);
+        let twin = number.and_then(|n| self.twins.insert(n, id)).and_then(|twin| self.cache.get(&twin));
+        let result = match twin.filter(is_equal) {
+            Some(twin) => twin.result.clone(),
+            None => Arc::new(evaluate(object, &operands, layout)),
+        };
         self.cache.insert(id, CacheEntry { object: object.clone(), operands, layout, result: result.clone() });
         result
+    }
+
+    /// The finished shapes that the last mesh of an object was cut with.
+    pub(crate) fn operands_of(&self, id: ObjectId) -> Vec<(Arc<Evaluated>, Mat4)> {
+        self.cache.get(&id).map_or(Vec::new(), |entry| entry.operands.clone())
     }
 
     /// Remembers a mesh that was already computed for a plain mesh object that is not laid flat.
@@ -110,17 +127,29 @@ impl Evaluator {
         self.scene_with(doc, |_| Stance::Own)
     }
 
-    /// The same without any pose.
+    /// The same without any pose and without shape keys.
     pub fn rest_scene(&mut self, doc: &Document) -> Vec<Instance> {
-        self.scene_with(doc, |_| Stance::Rest)
+        self.scene_of(doc, |_| Stance::Rest, |_| true)
     }
 
-    /// `stance` tells how models are shown, by the object that holds the skeleton. Also
-    /// forgets objects that no longer exist.
+    /// `stance` tells how models are shown, by the object that holds the skeleton.
     pub fn scene_with(&mut self, doc: &Document, stance: impl Fn(ObjectId) -> Stance) -> Vec<Instance> {
+        self.scene_of(doc, stance, |_| false)
+    }
+
+    /// The same with some objects as they are below their shape keys and their bones. Also
+    /// forgets objects that no longer exist.
+    pub fn scene_of(
+        &mut self,
+        doc: &Document,
+        stance: impl Fn(ObjectId) -> Stance,
+        is_bare: impl Fn(ObjectId) -> bool,
+    ) -> Vec<Instance> {
         self.cache.retain(|&id, _| doc.get(id).is_some());
+        self.shaped.retain(|&id, _| doc.get(id).is_some_and(|o| o.morphs.is_some()));
         self.carried.retain(|&id, _| doc.get(id).is_some());
         self.bound.retain(|&id, _| doc.get(id).is_some());
+        self.twins.retain(|_, id| doc.get(*id).is_some());
         let operands = doc.operands();
         doc.objects()
             .iter()
@@ -129,7 +158,8 @@ impl Evaluator {
                 let is_operand = operands.contains_key(&o.id);
                 let root = doc.rig_of(o.id).filter(|_| !is_operand).map(|(root, _)| root);
                 let mesh = match root.map(|root| (root, stance(root))) {
-                    None | Some((_, Stance::Rest)) => self.object(doc, o.id),
+                    _ if is_bare(o.id) => self.object(doc, o.id),
+                    None | Some((_, Stance::Rest)) => self.shown(doc, o.id, None),
                     Some((_, Stance::Own)) => self.posed(doc, o.id),
                     Some((root, Stance::As(rig))) => self.posed_as(doc, o.id, root, &rig),
                 };

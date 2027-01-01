@@ -21,9 +21,19 @@ pub struct Normals {
     angle: f32,
 }
 
-impl Normals {
+/// Which corners share a normal. Stays the same while a surface changes its form, so that no
+/// edge becomes sharp or smooth on the way.
+#[derive(Debug)]
+pub struct Shading {
+    /// The first corner with the same normal, for every corner.
+    first: Vec<usize>,
+    starts: Vec<usize>,
+    angle: f32,
+}
+
+impl Shading {
     /// `angle` in degrees: faces that meet at a larger one are not blended.
-    pub fn smooth(mesh: &Mesh, angle: f32) -> Self {
+    pub fn new(mesh: &Mesh, angle: f32) -> Self {
         let mut starts = Vec::with_capacity(mesh.faces.len());
         let mut count = 0;
         for face in &mesh.faces {
@@ -33,22 +43,35 @@ impl Normals {
         let areas: Vec<Vec3> = mesh.faces.iter().map(|f| mesh.area_vector(&f.verts)).collect();
         let mut groups = Groups((0..count).collect());
         join_smooth_corners(mesh, &starts, &areas, angle, &mut groups);
+        Self { first: (0..count).map(|i| groups.find(i)).collect(), starts, angle }
+    }
 
-        let mut sums = vec![Vec3::ZERO; count];
+    /// Normals of a mesh with the same faces.
+    pub fn normals(&self, mesh: &Mesh) -> Normals {
+        let Self { first, starts, angle } = self;
+        let areas: Vec<Vec3> = mesh.faces.iter().map(|f| mesh.area_vector(&f.verts)).collect();
+        let mut sums = vec![Vec3::ZERO; first.len()];
         for (f, face) in mesh.faces.iter().enumerate() {
             for i in 0..face.verts.len() {
                 // Large faces count more, so that flat sides next to a rounded edge stay flat.
-                sums[groups.find(starts[f] + i)] += areas[f] * corner_angle(mesh, &face.verts, i);
+                sums[first[starts[f] + i]] += areas[f] * corner_angle(mesh, &face.verts, i);
             }
         }
-        let mut normals = Vec::with_capacity(count);
+        let mut normals = Vec::with_capacity(first.len());
         for (f, face) in mesh.faces.iter().enumerate() {
             let own = areas[f].try_normalize().unwrap_or(Vec3::Y);
             for i in 0..face.verts.len() {
-                normals.push(sums[groups.find(starts[f] + i)].try_normalize().unwrap_or(own));
+                normals.push(sums[first[starts[f] + i]].try_normalize().unwrap_or(own));
             }
         }
-        Self { normals, starts, angle }
+        Normals { normals, starts: starts.clone(), angle: *angle }
+    }
+}
+
+impl Normals {
+    /// `angle` in degrees: faces that meet at a larger one are not blended.
+    pub fn smooth(mesh: &Mesh, angle: f32) -> Self {
+        Shading::new(mesh, angle).normals(mesh)
     }
 
     /// Computes the normals at some vertices again after the mesh moved there.

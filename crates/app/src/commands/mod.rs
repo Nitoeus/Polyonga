@@ -12,7 +12,7 @@ use crate::editor::Editor;
 use crate::i18n::I18n;
 use crate::icons::Icon;
 use eframe::egui::KeyboardShortcut;
-use polyonga_core::{Object, Session};
+use polyonga_core::{Object, ObjectId, Session};
 
 #[derive(Clone, Copy)]
 pub struct Command {
@@ -38,6 +38,11 @@ impl Command {
         let name = i18n.t(self.id);
         name.split_once(" (").map_or(name, |(name, _)| name)
     }
+
+    /// One sentence about what it does.
+    pub fn about(&self, i18n: I18n) -> &'static str {
+        i18n.tip(self.id).unwrap_or_default()
+    }
 }
 
 /// How an AI program does the same.
@@ -60,9 +65,21 @@ pub enum Needs {
     Undo,
     Redo,
     Clipboard,
+    /// Objects with linked copies.
+    Linked,
+    /// Copies along a line.
+    Row,
+    /// A copy that was moved.
+    Moved,
+    /// Shapes that can get the look of another one.
+    Look,
+    /// A selection that can be shown alone, or something that is hidden for it.
+    Alone,
     MeshEdit,
     /// Editing points, shaping with brushes or painting.
     Symmetric,
+    /// Painting with a brush.
+    Painting,
     Elements,
     Points,
     OneEdge,
@@ -74,6 +91,10 @@ pub enum Needs {
     Three,
     /// Two edges or two faces to connect.
     Pair,
+    /// A shape key that is being edited.
+    Morph,
+    /// A model with shape keys that has no skeleton yet.
+    Morphs,
     /// A cut that has begun.
     Cut,
     /// An edited mesh that remembers its shape.
@@ -114,11 +135,18 @@ impl Needs {
             Self::SeveralShapes => (selection.len() > 1 && selection.iter().all(|&id| is_shape(id)), "need.shapes"),
             Self::Several => (count() > 1, "need.several"),
             Self::Three => (count() > 2, "need.three"),
-            Self::Undo => (session.can_undo(), "need.change"),
-            Self::Redo => (session.can_redo(), "need.undo"),
+            Self::Undo => (session.can_undo() || ed.along.as_ref().is_some_and(|t| t.can_undo()), "need.change"),
+            Self::Redo => (session.can_redo() || ed.along.as_ref().is_some_and(|t| t.can_redo()), "need.undo"),
             Self::Clipboard => (!ed.clipboard.is_empty(), "need.clipboard"),
+            Self::Linked => (selection.iter().any(|&id| !doc.linked_with(id).is_empty()), "need.linked"),
+            Self::Row => (crate::along::selected_row(session).is_some(), "need.row"),
+            Self::Moved => (ed.repeat.is_ready(doc), "need.moved"),
+            Self::Look if ed.look.is_none() => (false, "need.look"),
+            Self::Look => (selection.iter().any(|&id| is_shape(id)), "need.shape"),
+            Self::Alone => (ed.alone.is_some() || !selection.is_empty(), "need.selection"),
             Self::MeshEdit => (edit.is_some(), "need.mesh"),
             Self::Symmetric => (edit.is_some() || ed.sculpt.is_some() || ed.painting.is_some(), "need.mesh"),
+            Self::Painting => (ed.painting.is_some(), "need.painting"),
             Self::Points => (edit.is_some_and(|e| e.verts.len() > 1 || !e.edges.is_empty()), "need.points"),
             Self::OneEdge => (edit.is_some_and(|e| e.edges.len() == 1), "need.edge"),
             Self::Faces => (edit.is_some_and(|e| !e.faces.is_empty()), "need.faces"),
@@ -126,7 +154,12 @@ impl Needs {
             Self::Edges => (edit.is_some_and(|e| !e.edges.is_empty()), "need.edges"),
             Self::EdgesOrFaces => (edit.is_some_and(|e| !e.edges.is_empty() || !e.faces.is_empty()), "need.sides"),
             Self::Pair => (edit.is_some_and(|e| e.edges.len() > 1 || e.faces.len() > 1), "need.pair"),
-            Self::Cut => (edit.and_then(|e| e.knife.as_ref()).is_some_and(|k| k.is_ready()), "need.cut"),
+            Self::Cut => (edit.is_some_and(|e| e.is_cut_ready()), "need.cut"),
+            Self::Morph => (crate::morphing::edited(session).is_some(), "need.morph"),
+            Self::Morphs => {
+                let has = |id: &ObjectId| !doc.morph_names(*id).is_empty() && doc.rig_of(*id).is_none();
+                (ed.riggable(session).iter().any(has), "need.morphs")
+            }
             Self::Edited => (one(|o| o.source.is_some()), "need.edited"),
             Self::Riggable => (!ed.riggable(session).is_empty(), "need.selection"),
             Self::Rig => (ed.rig_target(session).is_some(), "need.rig"),

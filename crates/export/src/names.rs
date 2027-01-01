@@ -8,11 +8,12 @@ use std::collections::HashSet;
 pub struct Names {
     engine: Engine,
     used: HashSet<String>,
+    clips: HashSet<String>,
 }
 
 impl Names {
     pub fn new(engine: Engine) -> Self {
-        Self { engine, used: HashSet::new() }
+        Self { engine, ..Self::default() }
     }
 
     /// The name of an object in the file. Engines find collision shapes by the name of
@@ -33,8 +34,13 @@ impl Names {
         out
     }
 
-    /// Godot repeats clips with a certain ending. Nothing else in a file can tell that.
-    pub fn clip_ending(&self, clip: &Clip) -> &'static str {
-        if self.engine == Engine::Godot && clip.loops { "-loop" } else { "" }
+    /// The name of a clip in the file. Several models can have one of the same name.
+    pub fn take_clip(&mut self, clip: &Clip, model: &str) -> String {
+        // Godot repeats clips with this ending. Nothing else in a file can tell that.
+        let ending = if self.engine == Engine::Godot && clip.loops { "-loop" } else { "" };
+        let plain = format!("{}{ending}", clip.name);
+        let name = if self.clips.contains(&plain) { format!("{} ({model}){ending}", clip.name) } else { plain };
+        self.clips.insert(name.clone());
+        name
     }
 }

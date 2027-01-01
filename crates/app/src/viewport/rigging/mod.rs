@@ -227,7 +227,7 @@ impl RigInput {
             session.select(hit.id, false);
         } else {
             ed.rigging.leave_bone();
-            let target = holder.unwrap_or_else(|| session.doc().root_of(hit.id));
+            let target = holder.unwrap_or_else(|| ed.seen_root(session.doc(), hit.id));
             session.select(target, false);
         }
     }

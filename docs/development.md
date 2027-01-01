@@ -54,7 +54,7 @@ Dependencies between the crates only point downwards:
 | `app` | The window: view, panels, dialogs, settings and updates |
 | `ai` | Tools for the AI, the MCP server, the connection to an open window, connecting other AI programs, and the chat |
 | `render` | Draws the scene and finds what is below the pointer |
-| `export` | Writes GLB, OBJ, STL and PNG, reads GLB and OBJ |
+| `export` | Writes GLB, FBX, OBJ, STL and PNG, reads GLB and OBJ |
 | `core` | Projects, undo, palettes, part kits and files |
 | `geometry` | Shapes, modifiers, booleans and mesh editing |
 

@@ -32,13 +32,13 @@ pub fn bodies(model: &Model, options: Options, place: Mat4) -> Vec<Body> {
     if options.merge && !options.collision_parts {
         let moved = |p: &Part, v: Vec3| (place * p.world).transform_point3(v);
         let points: Vec<Vec3> =
-            model.still().flat_map(|(_, p)| p.mesh.mesh.positions.iter().map(move |&v| moved(p, v))).collect();
+            model.still().flat_map(|(_, p)| p.points().into_iter().map(move |v| moved(p, v))).collect();
         let mesh = around(&points, options.collision);
         let body = |mesh| Body { mesh, world: place.inverse(), owner: None, is_straight_box: is_box };
         return mesh.map(body).into_iter().collect();
     }
     let one = |(id, part): (ObjectId, &Part)| {
-        let mut mesh = around(&part.mesh.mesh.positions, options.collision)?;
+        let mut mesh = around(&part.points(), options.collision)?;
         if !options.merge {
             return Some(Body { mesh, world: part.world, owner: Some(id), is_straight_box: is_box });
         }

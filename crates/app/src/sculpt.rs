@@ -75,7 +75,7 @@ impl Body {
 impl Sculpt {
     /// Turns an object into a plain mesh and starts to shape it.
     pub fn start(session: &mut Session, id: ObjectId, evaluator: &mut Evaluator) -> Result<Self, String> {
-        let evaluated = evaluator.object(session.doc(), id);
+        let evaluated = evaluator.finished(session.doc(), id);
         session.edit(|doc| doc.make_editable(id, &evaluated))?;
         session.selection = vec![id];
         let body = Body::new(session.doc(), id, evaluator).ok_or("the object has to be turned into a mesh first")?;

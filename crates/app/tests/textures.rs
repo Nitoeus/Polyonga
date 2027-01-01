@@ -78,7 +78,8 @@ fn one_click_lays_a_shape_flat() {
     let mut ui = start(vec2(1360.0, 840.0), Lang::Tr, true);
     add(&mut ui, &["cylinder"]);
     act(&mut ui, Action::Enter(Workspace::Color));
-    click(&mut ui, "UV ve doku");
+    click(&mut ui, "Resim kapla");
+    assert!(ui.query_by_label("UV view").is_none(), "the model keeps the whole view");
     assert_eq!(ui.state().editor.tool, Tool::Select, "clicks select instead of painting");
     shot(&mut ui, "uv_start");
     click(&mut ui, "Otomatik aç");
@@ -105,7 +106,7 @@ fn one_click_lays_a_shape_flat() {
     // The other page and the other workspace have the whole view.
     act(&mut ui, Action::ToggleUvView);
     assert!(ui.query_by_label("UV view").is_some());
-    click(&mut ui, "Seçili renk");
+    click(&mut ui, "Parçayı renklendir");
     assert!(ui.query_by_label("UV view").is_none());
 }
 

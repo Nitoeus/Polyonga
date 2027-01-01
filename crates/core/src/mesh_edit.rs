@@ -5,6 +5,7 @@ use crate::eval::Evaluated;
 use crate::object::{Object, ObjectId, ObjectModifier, Source};
 use glam::Vec3;
 use polyonga_geometry::{EditResult, MeshOp, Plane, Shape};
+use std::sync::Arc;
 
 type Result<T = ()> = std::result::Result<T, String>;
 
@@ -50,6 +51,7 @@ impl Document {
         let object = self.get_mut(id)?;
         let source = object.source.take().ok_or("this object was not made from a shape")?;
         object.shape = Some(source.shape);
+        object.morphs = None;
         object.centered = source.centered;
         Ok(())
     }
@@ -64,15 +66,25 @@ impl Document {
         if matches!(object.shape, Some(Shape::Mesh(_))) && object.modifiers.is_empty() && !object.centered {
             return Ok(());
         }
+        if object.active_morph().is_some() {
+            return Err("finish editing the shape key first".into());
+        }
         let operands: Vec<_> = object.boolean_operands().collect();
         self.delete(&operands)?;
-        let (mesh, colors) = evaluated.compact();
+        // Linked copies have other colors for the same parts.
+        let (mesh, colors) = match self.linked_root(id) {
+            Some(_) => (evaluated.mesh.clone(), self.require(id)?.colors.clone()),
+            None => evaluated.compact(),
+        };
         let object = self.get_mut(id)?;
         object.shape = Some(Shape::Mesh(mesh.into()));
         object.colors = colors;
         object.modifiers.clear();
         object.centered = false;
         object.source = None;
+        if let Some(morphs) = object.morphs.as_mut().filter(|m| m.keys().len() == evaluated.moves.len()) {
+            Arc::make_mut(morphs).replace_moves(&evaluated.moves);
+        }
         Ok(())
     }
 
@@ -87,7 +99,11 @@ impl Document {
         if matches!(op, MeshOp::PaintFaces { swatch, .. } if *swatch as usize >= swatches) {
             return Err(format!("the palette has only {swatches} colors"));
         }
-        let Some(Shape::Mesh(mesh)) = &mut self.get_mut(id)?.shape else {
+        let object = self.get_mut(id)?;
+        if let Some(result) = object.mirror_half(op) {
+            return result;
+        }
+        let Some(Shape::Mesh(mesh)) = &mut object.shape else {
             return Err("the object has to be turned into a mesh first".into());
         };
         let mut result = op.apply_symmetric(mesh, plane)?;

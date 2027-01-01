@@ -136,6 +136,21 @@ impl Camera {
         self.target += (self.up() * delta.y - self.right() * delta.x) * scale;
     }
 
+    /// Moves to the right, up and forward, in parts of the distance to the target. Level
+    /// steps stay at the same height, others go where the camera looks.
+    pub fn travel(&mut self, way: Vec3, is_level: bool) {
+        let (sy, cy) = self.yaw.sin_cos();
+        let forward = if is_level { Vec3::new(-sy, 0.0, -cy) } else { -self.backward() };
+        self.target += (self.right() * way.x + Vec3::Y * way.y + forward * way.z) * self.distance;
+    }
+
+    /// Turns the camera at its place, instead of around the target.
+    pub fn look_around(&mut self, delta: Vec2) {
+        let eye = self.eye();
+        self.orbit(delta);
+        self.target = eye - self.backward() * self.distance;
+    }
+
     pub fn zoom(&mut self, factor: f32) {
         self.distance = (self.distance * factor).clamp(0.05, 2000.0);
     }

@@ -68,7 +68,7 @@ pub fn click(view: &View, pos: Pos2, extend: bool, ed: &mut Editor, session: &Se
 
 /// Element under the pointer, for highlighting.
 pub fn hovered(view: &View, pos: Pos2, ed: &mut Editor, session: &Session) -> Option<Picked> {
-    if ed.mesh_edit.as_ref()?.knife.is_some() {
+    if ed.mesh_edit.as_ref()?.is_cutting() {
         return None;
     }
     let instance = ed.cage(session)?;

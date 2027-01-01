@@ -2,9 +2,11 @@
 
 mod buttons;
 mod fields;
+mod tool_card;
 
 pub use buttons::*;
 pub use fields::*;
+pub use tool_card::*;
 
 use crate::icons::Icon;
 use crate::theme::{RADIUS, Theme, bold};
@@ -33,6 +35,11 @@ pub fn divider(ui: &mut Ui, theme: &Theme) {
 
 pub fn title(text: &str) -> RichText {
     RichText::new(text).font(bold(13.5))
+}
+
+/// Short explanation in small letters.
+pub fn caption(ui: &mut Ui, text: &str) {
+    ui.add(egui::Label::new(RichText::new(text).small().weak()).wrap());
 }
 
 /// Title over the available width that opens and closes what is below it.

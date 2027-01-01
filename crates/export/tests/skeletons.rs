@@ -165,7 +165,9 @@ fn samples_for_other_programs() {
     let all =
         [("person", person), ("stretched", stretched), ("mirrored", mirrored), ("level", level), ("parts", parts)];
     for (name, doc) in all {
-        export(&doc, None, &dir.join(format!("{name}.glb")), Options::default()).unwrap();
+        for ending in ["glb", "fbx"] {
+            export(&doc, None, &dir.join(format!("{name}.{ending}")), Options::default()).unwrap();
+        }
         let mut sizes = Vec::new();
         for rig in doc.objects().iter().filter_map(|o| o.rig.as_ref()).take(1) {
             for (clip, part) in rig.clips().iter().flat_map(|c| [(c, 0.25), (c, 0.5), (c, 0.8)]) {

@@ -1,6 +1,8 @@
 //! State of the editor apart from the project itself.
 
 use crate::actions::Action;
+use crate::alone::Hidden;
+use crate::along::AlongTool;
 use crate::animating::Animating;
 use crate::baking::Baking;
 use crate::check::MeshCheck;
@@ -9,9 +11,13 @@ use crate::draw2d::Draw2d;
 use crate::files::FileTask;
 use crate::i18n::I18n;
 use crate::mesh_edit::MeshEdit;
+use crate::morphing::Morphing;
+use crate::opening::HoleTool;
 use crate::painting::Painting;
 use crate::placing::Placing;
+use crate::repeat::Repeat;
 use crate::rigging::Rigging;
+use crate::scatter::ScatterTool;
 use crate::scene::{SceneState, Selected};
 use crate::sculpt::Sculpt;
 use crate::settings::Settings;
@@ -19,11 +25,13 @@ use crate::theme::Theme;
 use crate::toasts::Toasts;
 use crate::tour::Tour;
 use crate::uv_view::UvPage;
+use crate::viewport::Typing;
 use crate::weighting::Weighting;
 use crate::workspace::{Resting, Workspace};
 use glam::Vec3;
 use polyonga_core::library::Library;
-use polyonga_core::{Evaluated, Evaluator, Instance, Object, ObjectId, Session};
+use polyonga_core::palette::Rgb;
+use polyonga_core::{Evaluated, Evaluator, Instance, Look, Object, ObjectId, Session, Side};
 use polyonga_render::Camera;
 use std::sync::Arc;
 
@@ -37,8 +45,13 @@ pub enum Tool {
     Paint,
     /// Reads a color of the model.
     Pick,
+    /// Chooses the object that is painted with a brush.
+    Canvas,
     Measure,
 }
+
+/// Colors that are offered again.
+const MAX_USED_COLORS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeftTab {
@@ -81,6 +94,26 @@ pub struct Editor {
     pub weighting: Weighting,
     pub animating: Animating,
     pub placing: Option<Placing>,
+    /// Opens doors and windows.
+    pub hole: Option<HoleTool>,
+    /// Spreads copies over a surface.
+    pub scatter: Option<ScatterTool>,
+    /// Puts copies along a line.
+    pub along: Option<AlongTool>,
+    /// Changes one shape key of an object.
+    pub morphing: Morphing,
+    /// Copies that can be repeated.
+    pub repeat: Repeat,
+    /// Colors and edges that were copied for other shapes.
+    pub look: Option<Look>,
+    /// Number of the project that the modes belong to.
+    pub(crate) project: u64,
+    /// Set while only a part of the model is shown.
+    pub alone: Option<Hidden>,
+    /// The newest object, to notice others.
+    pub(crate) last_object: Option<ObjectId>,
+    /// Side whose picture is shown in the settings.
+    pub reference: Side,
     pub draw2d: Option<Draw2d>,
     pub uv: UvPage,
     pub dialog: Option<Dialog>,
@@ -88,6 +121,8 @@ pub struct Editor {
     pub connected: Vec<&'static str>,
     /// Palette color used by the paint tool and for new shapes.
     pub swatch: u16,
+    /// Colors that were painted with brushes, the last one first.
+    pub used_colors: Vec<Rgb>,
     pub left_tab: LeftTab,
     pub workspace: Workspace,
     /// What every workspace shows when it is opened again.
@@ -101,6 +136,10 @@ pub struct Editor {
     pub copied: Option<String>,
     /// Text on the clipboard, for the menu.
     pub clipboard: String,
+    /// Number that is typed while something is dragged.
+    pub typing: Typing,
+    /// Escape only ended the typing in a field in this frame.
+    pub(crate) left_field: bool,
     /// Clicked places of the measure tool.
     pub measured: Vec<Vec3>,
     /// Commands collected while drawing the interface; run at the end of the frame.
@@ -145,11 +184,22 @@ impl Editor {
             weighting: Weighting::default(),
             animating: Animating::default(),
             placing: None,
+            hole: None,
+            scatter: None,
+            along: None,
+            morphing: Morphing::default(),
+            repeat: Repeat::default(),
+            look: None,
+            project: 0,
+            alone: None,
+            last_object: None,
+            reference: Side::Front,
             draw2d: None,
             uv: UvPage::default(),
             dialog: None,
             connected: Vec::new(),
             swatch: 0,
+            used_colors: Vec::new(),
             left_tab: LeftTab::Add,
             workspace: Workspace::default(),
             resting: Resting::ALL,
@@ -158,6 +208,8 @@ impl Editor {
             tour: None,
             copied: None,
             clipboard: String::new(),
+            typing: Typing::default(),
+            left_field: false,
             measured: Vec::new(),
             actions: Vec::new(),
             files: Vec::new(),
@@ -216,6 +268,23 @@ impl Editor {
         self.swatch.min(session.doc().palette.swatches.len().saturating_sub(1) as u16)
     }
 
+    /// Puts a color in front of the ones that were painted with.
+    pub fn note_used(&mut self, color: Rgb) {
+        if self.used_colors.first() != Some(&color) {
+            self.used_colors.retain(|c| *c != color);
+            self.used_colors.insert(0, color);
+            self.used_colors.truncate(MAX_USED_COLORS);
+        }
+    }
+
+    /// Leaves the modes of a project that was opened before.
+    pub fn enter_project(&mut self, session: &Session) {
+        self.project = session.project();
+        self.repeat = Repeat::default();
+        self.morphing = Morphing::default();
+        self.reset_modes();
+    }
+
     /// Leaves modes that only make sense for the previous project.
     pub fn reset_modes(&mut self) {
         self.mesh_edit = None;
@@ -223,6 +292,10 @@ impl Editor {
         self.painting = None;
         self.baking = None;
         self.placing = None;
+        self.hole = None;
+        self.scatter = None;
+        self.along = None;
+        self.alone = None;
         self.draw2d = None;
         self.measured.clear();
         self.rigging.leave_bone();
@@ -237,8 +310,17 @@ impl Editor {
 
     /// Closes the edit modes when their object is gone or no longer a plain mesh.
     pub fn sync_modes(&mut self, session: &Session) {
+        // An AI can open another project at any time.
+        if self.project != session.project() {
+            self.enter_project(session);
+        }
+        self.sync_alone(session.doc());
         self.sync_bone(session);
         self.sync_weights(session);
+        self.sync_hole();
+        self.sync_scatter(session);
+        self.sync_along(session);
+        self.repeat.sync(session);
         self.sculpt.take_if(|sculpt| !sculpt.sync(session, &mut self.evaluator));
         self.painting.take_if(|painting| !painting.sync(session, &mut self.evaluator));
         if let Some(edit) = &mut self.mesh_edit {

@@ -225,6 +225,36 @@ fn fs_ground(in: GroundOut) -> @location(0) vec4<f32> {
     return vec4<f32>(g.grid.rgb * lines, alpha);
 }
 
+// Flat pictures: center with opacity, and the ways to the right and to the upper edge.
+
+struct SheetOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) @interpolate(flat) opacity: f32,
+}
+
+@vertex
+fn vs_sheet(
+    @builtin(vertex_index) i: u32,
+    @location(0) center: vec4<f32>,
+    @location(1) right: vec4<f32>,
+    @location(2) up: vec4<f32>,
+) -> SheetOut {
+    var out: SheetOut;
+    let corner = vec2<f32>(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0;
+    out.clip = g.view_proj * vec4<f32>(center.xyz + right.xyz * corner.x + up.xyz * corner.y, 1.0);
+    out.uv = vec2<f32>(corner.x, -corner.y) * 0.5 + 0.5;
+    out.opacity = center.w;
+    return out;
+}
+
+@fragment
+fn fs_sheet(in: SheetOut) -> @location(0) vec4<f32> {
+    // Pictures on models repeat, which would mix the opposite edges here.
+    let edge = 0.5 / vec2<f32>(textureDimensions(cover));
+    return textureSample(cover, cover_sampler, clamp(in.uv, edge, 1.0 - edge)) * in.opacity;
+}
+
 // Lines with a constant width in pixels. A line without length draws a square dot.
 
 struct LineIn {

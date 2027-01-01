@@ -196,7 +196,7 @@ pub fn choose(ed: &mut Editor, session: &mut Session, swatch: u16) {
         painting.color = session.doc().palette.get(swatch).color;
         return;
     }
-    if matches!(ed.tool, Tool::Paint | Tool::Pick) {
+    if matches!(ed.tool, Tool::Paint | Tool::Pick | Tool::Canvas) {
         return;
     }
     if let Some(edit) = &mut ed.mesh_edit {

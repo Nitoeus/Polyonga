@@ -2,7 +2,7 @@
 
 mod bend;
 mod brush;
-mod carry;
+pub(crate) mod carry;
 pub mod fit;
 mod reach;
 mod shells;
@@ -12,7 +12,7 @@ mod weights;
 
 pub use bend::{bend, bend_again};
 pub use brush::{WeightBrush, WeightPainter, WeightTarget, WeightTool};
-pub use carry::{carry, corners_at};
+pub use carry::{carry, carry_merged, corners_at};
 pub use reach::{Limb, turn_between};
 pub use skin::WeightSpot;
 pub use solid::Solid;

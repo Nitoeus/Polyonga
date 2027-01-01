@@ -2,7 +2,8 @@
 
 use super::View;
 use super::gizmo::{Gizmo, Handle, Steps};
-use super::grip::Ball;
+use super::grip::AmountArrow;
+use super::reference::{Grabbed, grab};
 use super::selecting::{click_target, hit};
 use super::snap::{Hold, Snap, Target};
 use crate::editor::{Editor, Tool};
@@ -29,9 +30,11 @@ pub enum Drag {
         from: Pos2,
     },
     Paint,
-    /// The ball that changes the amount of the last operation.
+    /// A picture that the model is made after.
+    Reference(Grabbed),
+    /// The arrow that changes the amount of the last operation.
     Grip {
-        ball: Ball,
+        arrow: AmountArrow,
         from: Pos2,
     },
 }
@@ -50,6 +53,9 @@ pub fn is_snapping(ed: &Editor, keys: Modifiers) -> bool {
     ed.settings.snap != keys.command
 }
 
+/// Smallest step of points, edges and faces, in meters.
+const FINEST: f32 = 0.01;
+
 /// Snap steps from the settings.
 pub fn steps(ed: &Editor, keys: Modifiers) -> Steps {
     if !is_snapping(ed, keys) {
@@ -59,13 +65,30 @@ pub fn steps(ed: &Editor, keys: Modifiers) -> Steps {
     Steps { length: grid, angle: Some(ed.settings.angle), factor: Some(0.1) }
 }
 
+/// Parts of the grid step that look smooth from this far away. Whole steps suit objects, but
+/// a face that jumps by a quarter of the model cannot be placed well.
+pub fn fine_steps(ed: &Editor, keys: Modifiers, view: &View, at: Vec3) -> Steps {
+    const SMOOTH: f32 = 8.0;
+    let mut steps = steps(ed, keys);
+    if let Some(length) = &mut steps.length {
+        let small = view.unit(at) * SMOOTH;
+        for _ in 0..2 {
+            if *length > small && *length / 5.0 >= FINEST * 0.99 {
+                *length /= 5.0;
+            }
+        }
+    }
+    steps
+}
+
 pub fn gizmo(ed: &mut Editor, session: &Session) -> Option<Gizmo> {
     if ed.sculpt.is_some() || ed.painting.is_some() || !matches!(ed.tool, Tool::Move | Tool::Rotate | Tool::Scale) {
         return None;
     }
     let doc = session.doc();
     if let Some(edit) = &ed.mesh_edit {
-        if edit.knife.is_some() {
+        // One arrow at a time: first the amount of the last operation, then moving.
+        if edit.is_cutting() || edit.adjust.as_ref().is_some_and(|a| a.grip.is_some()) {
             return None;
         }
         let (_, rotation, _) = doc.world_matrix(edit.id).to_scale_rotation_translation();
@@ -90,11 +113,11 @@ pub fn begin(
     session: &mut Session,
     keys: Modifiers,
 ) -> Option<Drag> {
-    if keys.alt || ed.mesh_edit.as_ref().is_some_and(|e| e.knife.is_some()) {
+    if keys.alt || ed.mesh_edit.as_ref().is_some_and(|e| e.is_cutting()) {
         return None;
     }
-    if let Some(ball) = Ball::new(ed, session, view, gizmo.is_some()).filter(|b| b.is_hit(view, pos)) {
-        return Some(Drag::Grip { ball, from: pos });
+    if let Some(arrow) = AmountArrow::new(ed, session, view).filter(|a| a.is_hit(view, pos)) {
+        return Some(Drag::Grip { arrow, from: pos });
     }
     if let Some(gizmo) = gizmo
         && let Some(handle) = gizmo.hit(view, pos)
@@ -105,7 +128,7 @@ pub fn begin(
     }
     match ed.tool {
         Tool::Paint => return Some(Drag::Paint),
-        Tool::Pick | Tool::Measure => return None,
+        Tool::Pick | Tool::Canvas | Tool::Measure => return None,
         _ => {}
     }
     if ed.mesh_edit.is_none()
@@ -113,13 +136,13 @@ pub fn begin(
         && !keys.shift
         && let Some(hit) = hit(view, pos, ed, session)
     {
-        let target = click_target(hit.id, session);
+        let target = click_target(hit.id, ed, session);
         if !session.selection.contains(&target) {
             session.select(target, false);
         }
         return Some(Drag::Body { from: hit.point, start: start(ed, session)? });
     }
-    Some(Drag::Box { from: pos })
+    Some(grab(view, pos, ed, session).map_or(Drag::Box { from: pos }, Drag::Reference))
 }
 
 fn start(ed: &Editor, session: &Session) -> Option<Start> {

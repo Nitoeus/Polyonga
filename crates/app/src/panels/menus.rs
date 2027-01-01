@@ -10,7 +10,14 @@ use polyonga_core::Session;
 use polyonga_export::Format;
 use polyonga_render::{Light, Projection};
 
-fn item(ui: &mut Ui, ed: &mut Editor, text: &str, shortcut: Option<&KeyboardShortcut>, enabled: bool, action: Action) {
+pub(crate) fn item(
+    ui: &mut Ui,
+    ed: &mut Editor,
+    text: &str,
+    shortcut: Option<&KeyboardShortcut>,
+    enabled: bool,
+    action: Action,
+) {
     let mut button = Button::new(text);
     if let Some(shortcut) = shortcut {
         button = button.shortcut_text(RichText::new(ui.ctx().format_shortcut(shortcut)).weak());
@@ -21,12 +28,12 @@ fn item(ui: &mut Ui, ed: &mut Editor, text: &str, shortcut: Option<&KeyboardShor
     }
 }
 
-fn command(ui: &mut Ui, ed: &mut Editor, session: &Session, id: &str) {
+pub(crate) fn command(ui: &mut Ui, ed: &mut Editor, session: &Session, id: &str) {
     named(ui, ed, session, id, ed.i18n().t(id));
 }
 
 /// A command that needs fewer words inside of its menu.
-fn named(ui: &mut Ui, ed: &mut Editor, session: &Session, id: &str, text: &str) {
+pub(crate) fn named(ui: &mut Ui, ed: &mut Editor, session: &Session, id: &str, text: &str) {
     let command = Command::get(id);
     let enabled = command.needs.missing(ed, session).is_none();
     let action = (command.action)(ed, session);
@@ -34,7 +41,7 @@ fn named(ui: &mut Ui, ed: &mut Editor, session: &Session, id: &str, text: &str) 
 }
 
 /// Groups of commands with some space between them.
-fn commands(ui: &mut Ui, ed: &mut Editor, session: &Session, groups: &[&[&str]]) {
+pub(crate) fn commands(ui: &mut Ui, ed: &mut Editor, session: &Session, groups: &[&[&str]]) {
     for (i, group) in groups.iter().enumerate() {
         if i > 0 {
             ui.add_space(6.0);
@@ -79,9 +86,12 @@ fn menus(ui: &mut Ui, ed: &mut Editor, session: &Session) {
         commands(ui, ed, session, &groups);
     });
     ui.menu_button(i18n.t("menu.edit"), |ui| {
-        let groups: [&[&str]; 3] = [
+        let groups: [&[&str]; 6] = [
             &["action.undo", "action.redo"],
-            &["action.cut", "action.copy", "action.paste", "action.duplicate", "action.delete", "action.select_all"],
+            &["action.cut", "action.copy", "action.paste", "action.delete", "action.select_all"],
+            &["action.duplicate", "action.duplicate_linked", "action.repeat", "action.scatter", "action.along"],
+            &["look.copy", "look.paste", "look.paste_all"],
+            &["action.select_linked", "action.unlink"],
             &["action.group", "action.ungroup", "action.drop"],
         ];
         commands(ui, ed, session, &groups);
@@ -91,11 +101,11 @@ fn menus(ui: &mut Ui, ed: &mut Editor, session: &Session) {
             }
         });
         ui.add_space(6.0);
-        commands(ui, ed, session, &[&["action.edit_mesh", "action.save_part"]]);
+        commands(ui, ed, session, &[&["action.edit_mesh", "action.hole", "action.save_part"]]);
     });
     ui.menu_button(i18n.t("menu.view"), |ui| {
         let views: &[&str] = &["view.front", "view.back", "view.left", "view.right", "view.top", "view.corner"];
-        commands(ui, ed, session, &[&["view.frame"], views]);
+        commands(ui, ed, session, &[&["view.frame", "view.alone"], views, &["view.reference"]]);
         ui.add_space(6.0);
         let mut flat = ed.camera.projection == Projection::Orthographic;
         if ui.checkbox(&mut flat, i18n.t("view.orthographic")).changed() {
@@ -117,7 +127,7 @@ fn menus(ui: &mut Ui, ed: &mut Editor, session: &Session) {
 
 pub fn exports(ui: &mut Ui, ed: &mut Editor, session: &Session) {
     let i18n = ed.i18n();
-    commands(ui, ed, session, &[&["export.glb", "export.obj", "export.stl"]]);
+    commands(ui, ed, session, &[&["export.glb", "export.fbx", "export.obj", "export.stl"]]);
     ui.add_enabled_ui(!session.selection.is_empty(), |ui| {
         ui.menu_button(i18n.t("export.selected"), |ui| {
             for format in Format::ALL {

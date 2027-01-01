@@ -2,7 +2,7 @@
 
 use crate::commands::Command;
 use crate::editor::Editor;
-use crate::widgets::{card, name, title};
+use crate::widgets::{caption, card, name, title};
 use eframe::egui::{Button, RichText, Ui, vec2};
 use polyonga_core::Session;
 
@@ -17,6 +17,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     card(ui, &theme, |ui| {
         ui.label(title(i18n.t("align.title")));
+        caption(ui, i18n.t("tip.align.title"));
         for (direction, ids) in ROWS {
             ui.label(RichText::new(i18n.t(direction)).small().weak());
             ui.horizontal(|ui| {

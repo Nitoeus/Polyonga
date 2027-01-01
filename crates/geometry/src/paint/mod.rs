@@ -47,6 +47,11 @@ impl PaintTool {
             Self::Erase => "erase",
         }
     }
+
+    /// Whether it puts the chosen color on the surface.
+    pub fn has_color(self) -> bool {
+        matches!(self, Self::Brush | Self::Fill)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -3,7 +3,15 @@
 #[allow(dead_code)]
 pub mod builder;
 #[allow(dead_code)]
+pub mod fbx;
+#[allow(dead_code)]
+pub mod keys;
+#[allow(dead_code)]
 pub mod models;
+#[allow(dead_code)]
+pub mod reading;
+#[allow(dead_code)]
+pub mod records;
 
 use glam::{Mat4, Quat, Vec3};
 use serde_json::Value;
@@ -56,6 +64,9 @@ impl File {
                 let (times, values) = (self.numbers(&sampler["input"]), self.numbers(&sampler["output"]));
                 assert!(times.is_sorted_by(|a, b| a < b), "{times:?}");
                 let path = channel["target"]["path"].as_str().unwrap();
+                if path == "weights" {
+                    continue;
+                }
                 let to = times.partition_point(|&t| t <= seconds).clamp(1, times.len() - 1);
                 let part = ((seconds - times[to - 1]) / (times[to] - times[to - 1])).clamp(0.0, 1.0);
                 let value = if path == "rotation" {
@@ -78,19 +89,52 @@ impl File {
         out
     }
 
+    /// Values of the shape keys of a node, at a moment of an animation.
+    pub fn values(&self, node: usize, moment: Option<(&str, f32)>) -> Vec<f32> {
+        let own = &self.list("nodes")[node];
+        let usual = &self.list("meshes")[index(&own["mesh"])]["weights"];
+        let mut out: Vec<f32> = usual.as_array().into_iter().flatten().map(|v| v.as_f64().unwrap() as f32).collect();
+        let Some((name, seconds)) = moment else { return out };
+        let animation = self.animation(name);
+        for channel in animation["channels"].as_array().unwrap() {
+            if channel["target"]["path"] != "weights" || index(&channel["target"]["node"]) != node {
+                continue;
+            }
+            let sampler = &animation["samplers"][index(&channel["sampler"])];
+            let (times, values) = (self.numbers(&sampler["input"]), self.numbers(&sampler["output"]));
+            assert!(times.is_sorted_by(|a, b| a < b), "{times:?}");
+            assert_eq!(values.len(), times.len() * out.len());
+            let to = times.partition_point(|&t| t <= seconds).clamp(1, times.len() - 1);
+            let part = ((seconds - times[to - 1]) / (times[to] - times[to - 1])).clamp(0.0, 1.0);
+            let at = |i: usize, key: usize| values[i * out.len() + key];
+            out = (0..out.len()).map(|k| at(to - 1, k) + (at(to, k) - at(to - 1, k)) * part).collect();
+        }
+        out
+    }
+
     /// Triangles in the world with the normals of their first corners.
     pub fn triangles(&self, moment: Option<(&str, f32)>) -> Vec<([Vec3; 3], Vec3)> {
         let places = self.places(moment);
         let mut out = Vec::new();
-        for (node, place) in self.list("nodes").iter().zip(&places).filter(|(n, _)| n.get("mesh").is_some()) {
+        let nodes = self.list("nodes").iter().zip(&places).enumerate();
+        for (number, (node, place)) in nodes.filter(|(_, (n, _))| n.get("mesh").is_some()) {
+            let values = self.values(number, moment);
             for primitive in self.list("meshes")[index(&node["mesh"])]["primitives"].as_array().unwrap() {
                 let attributes = &primitive["attributes"];
-                let points = self.vectors(&attributes["POSITION"]);
+                let mut points = self.vectors(&attributes["POSITION"]);
                 // Collision shapes have none.
-                let normals = match attributes.get("NORMAL") {
+                let mut normals = match attributes.get("NORMAL") {
                     Some(normals) => self.vectors(normals),
                     None => vec![Vec3::ZERO; points.len()],
                 };
+                for (target, value) in primitive["targets"].as_array().into_iter().flatten().zip(&values) {
+                    let add = |to: &mut [Vec3], ways: Vec<Vec3>| {
+                        assert_eq!(to.len(), ways.len());
+                        to.iter_mut().zip(ways).for_each(|(p, w)| *p += w * *value);
+                    };
+                    add(&mut points, self.vectors(&target["POSITION"]));
+                    add(&mut normals, self.vectors(&target["NORMAL"]));
+                }
                 // The place of the node does not count for shapes with bones.
                 let moves: Vec<Mat4> = match node.get("skin") {
                     None => vec![*place; points.len()],

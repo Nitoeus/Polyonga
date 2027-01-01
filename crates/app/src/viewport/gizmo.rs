@@ -181,15 +181,29 @@ impl Gizmo {
         }
     }
 
+    fn about(&self, change: Mat4) -> Mat4 {
+        Mat4::from_translation(self.origin) * change * Mat4::from_translation(-self.origin)
+    }
+
+    /// Turns around an axis of the handles.
+    pub fn turned(&self, axis: usize, angle: f32) -> Mat4 {
+        self.about(Mat4::from_axis_angle(self.axes[axis], angle))
+    }
+
+    /// Scales along the axes of the handles.
+    pub fn scaled(&self, scale: Vec3) -> Mat4 {
+        let frame = Mat4::from_mat3(glam::Mat3::from_cols_array_2d(&self.axes.map(|a| a.to_array())));
+        self.about(frame * Mat4::from_scale(scale) * frame.transpose())
+    }
+
     /// World-space change between two grabbed positions.
     pub fn change(&self, handle: Handle, view: &View, from: Vec3, to: Vec3, steps: Steps) -> Mat4 {
-        let about = |m: Mat4| Mat4::from_translation(self.origin) * m * Mat4::from_translation(-self.origin);
         match (self.tool, handle) {
             (Tool::Rotate, Handle::Axis(a)) => {
                 let (axis, from, to) = (self.axes[a], from - self.origin, to - self.origin);
                 let angle = from.cross(to).dot(axis).atan2(from.dot(to));
                 let angle = snap(angle.to_degrees(), steps.angle).to_radians();
-                about(Mat4::from_axis_angle(axis, angle))
+                self.turned(a, angle)
             }
             (Tool::Scale, handle) => {
                 let length = self.length(view);
@@ -202,8 +216,7 @@ impl Gizmo {
                     }
                     _ => Vec3::splat(factor((to - from).y)),
                 };
-                let frame = Mat4::from_mat3(glam::Mat3::from_cols_array_2d(&self.axes.map(|a| a.to_array())));
-                about(frame * Mat4::from_scale(scale) * frame.transpose())
+                self.scaled(scale)
             }
             _ => {
                 let offset = to - from;

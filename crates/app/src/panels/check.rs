@@ -12,7 +12,7 @@ use polyonga_core::{ObjectId, Session};
 /// panel stays short.
 pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, id: ObjectId) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
-    let mesh = ed.evaluator.object(session.doc(), id);
+    let mesh = ed.evaluator.shown(session.doc(), id, None);
     let report = ed.check.of(&mesh, ui.input(|i| i.pointer.any_down()));
     let triangles = count(i18n, "check.triangle", report.triangles);
     if report.is_clean() {

@@ -3,6 +3,7 @@
 use super::weights::{Influences, Weights, normalize, single};
 use crate::Mesh;
 use crate::bvh::Bvh;
+use crate::follow::{Source, merged};
 use crate::triangulate::triangulate;
 use glam::Vec3;
 
@@ -24,11 +25,18 @@ pub(super) fn mix<'a>(points: impl IntoIterator<Item = (&'a Influences, f32)>) -
     if sum.is_empty() { single(0) } else { normalize(sum, TINY) }
 }
 
+/// Smaller triangles have no area that could be measured.
+const LEAST_SIZE: f32 = 1e-24;
+
+pub(crate) fn is_flat([a, b, c]: [Vec3; 3]) -> bool {
+    (b - a).cross(c - a).length_squared() < LEAST_SIZE
+}
+
 /// Shares of the corners of a triangle at a place in it.
-fn inside([a, b, c]: [Vec3; 3], point: Vec3) -> [f32; 3] {
+pub(crate) fn inside([a, b, c]: [Vec3; 3], point: Vec3) -> [f32; 3] {
     let normal = (b - a).cross(c - a);
     let size = normal.length_squared();
-    if size < 1e-24 {
+    if size < LEAST_SIZE {
         return [1.0, 0.0, 0.0];
     }
     let v = (c - a).cross(a - point).dot(normal) / size;
@@ -60,4 +68,11 @@ pub fn carry(old: &Mesh, weights: &Weights, new: &Mesh) -> Weights {
         mix(verts.iter().zip(shares).map(|(&v, share)| (&weights.0[v as usize], share)))
     };
     Weights(new.positions.iter().map(one).collect())
+}
+
+/// The same for a mesh whose points were merged. `into` tells which new point every old one is
+/// a part of, so that parts that touch each other keep their own bones.
+pub fn carry_merged(old: &Mesh, weights: &Weights, new: &Mesh, into: &[u32]) -> Weights {
+    let one = |source: Source| mix(source.iter().map(|&(v, share)| (&weights.0[v], share)));
+    Weights(merged(old, new, into).into_iter().map(one).collect())
 }

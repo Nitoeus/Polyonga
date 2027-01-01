@@ -163,8 +163,13 @@ impl Tree<'_> {
             }
         }
         x += 18.0;
-        let icon = if object.is_group() { Icon::Group } else { Icon::Shape };
-        let color = if object.visible { theme.weak } else { theme.weak.gamma_multiply(0.5) };
+        let icon = match object.link {
+            Some(_) => Icon::Linked,
+            None if object.is_group() => Icon::Group,
+            None => Icon::Shape,
+        };
+        let color = if object.link.is_some() { theme.accent } else { theme.weak };
+        let color = if object.visible { color } else { color.gamma_multiply(0.5) };
         icon.paint_centered(ui.painter(), cell(x, 16.0), 14.0, color);
         x += 21.0;
 

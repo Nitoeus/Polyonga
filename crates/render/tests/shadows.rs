@@ -25,6 +25,7 @@ fn draw(renderer: &mut Renderer, camera: Camera, scene: &[Instance], palette: &P
         lines: &[],
         lines_on_top: &[],
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     renderer.render_image(SIZE, &frame).unwrap()

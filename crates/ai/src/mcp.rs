@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 pub const INSTRUCTIONS: &str = "Polyonga is a low poly 3D modeling program. When its window is open, your changes \
 appear there live and the user can edit them. Without a window you work on a project in memory; save it with \
 save_project. Start with get_catalog. Build models from several simple named shapes, keep the parts of one thing in \
-one group, use the palette colors, and check the result with render_preview, which shows several sides.";
+one group, use the palette colors, and check the result with render_preview, which shows several sides. \
+    Paths are absolute.";
 
 struct Server {
     /// Used while no editor window is open.

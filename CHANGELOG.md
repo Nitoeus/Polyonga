@@ -1,5 +1,59 @@
 # Changelog · Sürüm geçmişi
 
+## Polyonga 1.4.0
+
+### English
+
+- **Tools that explain themselves:** each tool in the panels has a picture, one sentence and its key; tools that are needed rarely are folded away
+- **Right-click menu:** offers what fits to the object, point, edge, face or empty space below the pointer
+- **Measured cut (C):** straight cuts at a distance in meters, several at once or evenly divided
+- **Cut a hole (H):** doors, windows, round and arched holes with one click, with the distances to the edges in sight; each hole can be moved, resized or removed later
+- **Slide edges (G):** moves edges over the faces beside them, with an arrow or in percent
+- **Smoother editing:** after a tool, one arrow changes the amount in fine steps instead of large jumps
+- **Keyboard:** hold the right button and use W A S D, Q and E to fly through the scene; with nothing selected, the arrows move the view
+- **Simpler painting:** the Color workspace offers three explained ways: color a part, paint with a brush, or cover with a picture; the brush panel shows a sample stroke and the colors used last, and `[` `]` change the size
+- **FBX export:** model, colors, textures, skeleton, weights and clips, with the same presets for Unity, Unreal and Godot as GLB
+- **FBX opening:** binary FBX files with their colors, textures, skeletons and clips can be added to a project
+- **Linked copies (Ctrl + Shift + D):** change one and all change
+- **Scatter on a surface (Y):** spreads copies such as trees or stones, with random size and direction
+- **Place along a line (P):** click where a fence, a road or a rail should go, and copies follow the line, around corners or in curves; the line can be changed at any time by dragging its points
+- **Shape keys:** other forms of a shape, such as a smile or closed eyes, mixed with sliders and moved in clips; GLB and FBX files take them along in both directions
+- **Type while dragging:** a number such as 1.25 while moving, rotating or scaling gives exactly that amount
+- **Repeat copy (Ctrl + R):** one more copy, moved and turned as much as the last one, for stairs and rows
+- **Copy look (Ctrl + Shift + C, V):** gives other shapes the same colors and edges, and modifiers if wanted
+- **3D text:** words with depth in fonts of Windows or from a file; the text can be changed at any time
+- **Reference pictures:** a drawing or a photo from the front, the side and the top to model after
+- **Selecting:** show only the selection (S), grow (.) and shrink (,), take a whole piece (U), or find faces of the same color, direction or size
+- **JPEG pictures** can be opened, also those in GLB files
+
+Projects of older versions still open. Projects with reference pictures, linked copies, 3D text, copies along a line or shape keys do not open in older versions.
+
+### Türkçe
+
+- **Kendini anlatan araçlar:** panellerdeki her aracın resmi, tek cümlelik açıklaması ve tuşu var; az gerekenler katlanmış durur
+- **Sağ tık menüsü:** farenin altındaki nesneye, noktaya, kenara, yüzeye veya boş yere uygun olanları sunar
+- **Ölçülü kes (C):** metre olarak verilen mesafeden düz keser; art arda veya eşit bölerek
+- **Delik aç (H):** tek tıkla kapı, pencere, yuvarlak veya kemerli delik; kenarlara uzaklığı görünür, sonradan taşınır, boyutu değişir veya silinir
+- **Kenar kaydır (G):** kenarları yanlarındaki yüzeylerin üstünde okla veya yüzdeyle kaydırır
+- **Daha akıcı düzenleme:** bir araçtan sonra tek ok, miktarı büyük sıçramalar yerine küçük adımlarla değiştirir
+- **Klavye:** sağ tuş basılıyken W A S D, Q ve E ile sahnede gezilir; seçim yokken oklar görünümü kaydırır
+- **Daha kolay boyama:** Renk alanı üç yolu açıklayarak sunar: parçayı renklendir, fırçayla boya veya resim kapla; fırça panelinde örnek darbe ve son kullanılan renkler var, `[` `]` (Türkçe klavyede Ğ Ü) boyutu değiştirir
+- **FBX dışa aktarma:** model, renk, doku, iskelet, ağırlık ve klipler; Unity, Unreal ve Godot için GLB ile aynı hazır ayarlar
+- **FBX açma:** ikili FBX dosyaları renkleri, dokuları, iskeletleri ve klipleriyle projeye eklenir
+- **Bağlı kopya (Ctrl + Shift + D):** birini değiştirince hepsi değişir
+- **Yüzeye serp (Y):** ağaç veya taş gibi şeylerin kopyalarını rastgele boy ve yönle dağıtır
+- **Çizgi boyunca diz (P):** çitin, yolun veya rayın geçeceği yerlere tıklayın; kopyalar köşeli veya kıvrımlı çizgiyi izler; çizgi sonradan noktaları sürüklenerek değiştirilebilir
+- **Şekil anahtarları:** gülümseme veya kapalı göz gibi başka biçimler; kaydırıcıyla karışır, kliplerde hareket eder, GLB ve FBX dosyalarına yazılır ve onlardan okunur
+- **Sürüklerken sayı yazma:** taşırken, döndürürken veya ölçeklerken yazılan 1,25 gibi bir sayı tam o miktarı verir
+- **Kopyayı tekrarla (Ctrl + R):** son kopya kadar taşınmış ve döndürülmüş bir kopya daha; merdiven ve sıralar için
+- **Görünümü kopyala (Ctrl + Shift + C, V):** renkleri ve kenar ayarını, istenirse değiştiricileri başka şekillere verir
+- **3B yazı:** Windows yazı tipleriyle veya dosyadan, derinliği olan yazılar; yazı her zaman değiştirilebilir
+- **Referans resim:** bakarak model yapmak için önden, yandan ve üstten çizim veya fotoğraf
+- **Seçim:** yalnız seçimi göster (S), büyüt (.), küçült (,), bütün parçayı seç (U) veya aynı renk, yön ya da boyuttaki yüzeyleri bul
+- **JPEG resimler** açılabilir, GLB dosyalarının içindekiler de
+
+Eski sürümlerin projeleri açılır. Referans resim, bağlı kopya, 3B yazı, çizgiye dizilmiş kopya veya şekil anahtarı içeren projeler eski sürümlerde açılmaz.
+
 ## Polyonga 1.3.0
 
 ### English

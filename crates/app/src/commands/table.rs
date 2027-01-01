@@ -1,18 +1,20 @@
 use super::Mcp::Tool as Does;
 use super::make::*;
 use super::{Command, Needs};
-use crate::actions::{Action, AnimAction, RigAction};
+use crate::actions::{Action, AnimAction, LinkAction, LookAction, RigAction};
+use crate::along::AlongAction;
 use crate::editor::{Editor, Tool};
 use crate::icons::Icon;
-use crate::mesh_edit::{Element, MeshEdit};
+use crate::mesh_edit::{Choice, Element, MeshEdit, first_slide};
+use crate::morphing::MorphAction;
 use crate::rigging::RigMode;
 use crate::workspace::Workspace;
 use eframe::egui::Key;
-use polyonga_core::geometry::edit::region_border;
+use polyonga_core::geometry::edit::{Likeness, Reach, region_border};
 use polyonga_core::geometry::paint::PaintTool;
 use polyonga_core::geometry::rig::WeightTool;
 use polyonga_core::geometry::{Axis, BooleanOp, Brush, DEFAULT_SMOOTH, MeshOp, Place};
-use polyonga_core::{Easing, Finish, Pattern, Session, Starter};
+use polyonga_core::{Easing, Finish, HoleKind, Pattern, Session, Starter};
 use polyonga_export::Format;
 use polyonga_render::Light;
 
@@ -65,6 +67,7 @@ pub static COMMANDS: &[Command] = &[
     file("action.import_model", Icon::Shape, Needs::Nothing, Does("import_model"), |_, _| Action::ImportModel),
     file("action.import_kit", Icon::Parts, Needs::Nothing, Does("import_model"), |_, _| Action::ImportKit),
     file("export.glb", Icon::Right, Needs::Model, Does("export_model"), |_, _| Action::Export(Format::Glb, false)),
+    file("export.fbx", Icon::Right, Needs::Model, Does("export_model"), |_, _| Action::Export(Format::Fbx, false)),
     file("export.obj", Icon::Right, Needs::Model, Does("export_model"), |_, _| Action::Export(Format::Obj, false)),
     file("export.stl", Icon::Right, Needs::Model, Does("export_model"), |_, _| Action::Export(Format::Stl, false)),
     file("action.picture", Icon::Face, Needs::Nothing, Does("save_picture"), |_, _| Action::Picture),
@@ -80,6 +83,16 @@ pub static COMMANDS: &[Command] = &[
         .key(CTRL, Key::V),
     edit("action.duplicate", Icon::Copy, Needs::Selection, Does("duplicate_objects"), |_, _| Action::Duplicate)
         .key(CTRL, Key::D),
+    edit("action.scatter", Icon::Scatter, Needs::Selection, Does("scatter"), |_, _| Action::ToggleScatter)
+        .key(NONE, Key::Y),
+    edit("action.along", Icon::Along, Needs::Selection, Does("scatter"), |_, _| Action::Along(AlongAction::Toggle))
+        .key(NONE, Key::P),
+    edit("action.edit_row", Icon::Along, Needs::Row, Does("scatter"), |_, _| Action::Along(AlongAction::Edit)),
+    edit("action.repeat", Icon::Repeat, Needs::Moved, Does("duplicate_objects"), |_, _| Action::Repeat)
+        .key(CTRL, Key::R),
+    link("action.duplicate_linked", Needs::Selection, |_, _| Action::Link(LinkAction::Duplicate)).key(SHIFT, Key::D),
+    link("action.select_linked", Needs::Linked, |_, _| Action::Link(LinkAction::SelectAll)),
+    link("action.unlink", Needs::Linked, |_, _| Action::Link(LinkAction::Unlink)),
     edit("action.delete", Icon::Trash, Needs::Selection, Does("delete_objects"), |_, _| Action::Delete)
         .key(NONE, Key::Delete),
     edit("action.select_all", Icon::Select, Needs::Model, CHOICE, |_, _| Action::SelectAll).key(CTRL, Key::A),
@@ -91,11 +104,18 @@ pub static COMMANDS: &[Command] = &[
     edit("action.flip_z", Icon::Move, Needs::Selection, Does("arrange_objects"), |_, _| Action::Flip(Axis::Z)),
     edit("action.edit_mesh", Icon::Vertex, Needs::OneShape, Does("edit_mesh"), |_, _| Action::ToggleMeshEdit)
         .key(NONE, Key::Tab),
+    edit("action.hole", Icon::Hole(HoleKind::Door), Needs::Model, Does("cut_hole"), |_, _| Action::ToggleHole)
+        .key(NONE, Key::H),
+    edit("morph.add", Icon::Smile, Needs::OneShape, Does("edit_mesh"), |_, _| Action::Morph(MorphAction::Add)),
+    edit("morph.finish", Icon::Check, Needs::Morph, CHOICE, |_, _| Action::Morph(MorphAction::Finish)),
     edit("action.back_to_shape", Icon::Undo, Needs::Edited, Does("edit_mesh"), |_, _| Action::BackToShape),
     edit("action.apply_modifiers", Icon::Check, Needs::Modifiers, Does("edit_mesh"), |_, _| Action::ApplyModifiers),
     edit("action.save_part", Icon::Parts, Needs::Selection, Does("save_part"), |_, _| Action::SavePart),
     edit("look.make_flat", Icon::Shape, Needs::Shape, Does("update_objects"), |_, _| Action::Smooth(0.0)),
     edit("look.make_smooth", Icon::Shape, Needs::Shape, Does("update_objects"), |_, _| Action::Smooth(DEFAULT_SMOOTH)),
+    look("look.copy", Needs::Shape, |_, _| Action::CopyLook(LookAction::Copy)).key(SHIFT, Key::C),
+    look("look.paste", Needs::Look, |_, _| Action::CopyLook(LookAction::Paste)).key(SHIFT, Key::V),
+    look("look.paste_all", Needs::Look, |_, _| Action::CopyLook(LookAction::PasteAll)),
     edit("boolean.subtract", Icon::Shape, Needs::SeveralShapes, Does("boolean"), |_, _| {
         Action::Boolean(BooleanOp::Subtract)
     }),
@@ -131,6 +151,7 @@ pub static COMMANDS: &[Command] = &[
         Action::Enter(Workspace::Animate)
     }),
     anim("anim.add", Icon::Plus, Needs::Rig, Does("animate"), |_, _| Action::Animate(AnimAction::Add)),
+    anim("anim.shapes", Icon::Smile, Needs::Morphs, Does("animate"), |_, _| Action::Animate(AnimAction::Shapes)),
     starter("anim.idle", |_, _| Action::Animate(AnimAction::Starter(Starter::Idle))),
     starter("anim.walk", |_, _| Action::Animate(AnimAction::Starter(Starter::Walk))),
     starter("anim.run", |_, _| Action::Animate(AnimAction::Starter(Starter::Run))),
@@ -188,6 +209,10 @@ pub static COMMANDS: &[Command] = &[
     brush("sculpt.grab", Icon::Grab, |_, _| Action::SetBrush(Brush::Grab)),
     brush("sculpt.remesh", Icon::Even, |_, _| Action::Remesh),
     view("view.frame", |_, _| Action::Frame).key(NONE, Key::F),
+    new("view.alone", "menu.view", Icon::Alone, Needs::Alone, VIEW, |_, _| Action::ToggleAlone).key(NONE, Key::S),
+    new("view.reference", "menu.view", Icon::Reference, Needs::Nothing, Does("set_reference"), |_, _| {
+        Action::ReferencePage
+    }),
     view("view.front", |_, _| Action::Look(0.0, 0.0)).key(NONE, Key::Num1),
     view("view.back", |_, _| Action::Look(180.0, 0.0)),
     view("view.left", |_, _| Action::Look(-90.0, 0.0)),
@@ -210,11 +235,14 @@ pub static COMMANDS: &[Command] = &[
     paint("texture.checker", Icon::Even, "unwrap", |_, _| Action::Texture(Some(Pattern::Checker))),
     paint("texture.image", Icon::Face, "set_texture", |_, _| Action::TextureFile),
     new("action.bake", "uv.title", Icon::Bake, Needs::Selection, Does("bake"), |_, _| Action::ToggleBaking),
-    painting("action.paint", Icon::Paint, |_, _| Action::TogglePainting),
+    new("color.picture", "uv.title", Icon::Face, Needs::Model, Does("set_texture"), |_, _| Action::PicturePage),
+    new("action.paint", "painting.title", Icon::Paint, Needs::Model, Does("paint"), |_, _| Action::TogglePainting),
     painting("painting.brush", Icon::Paint, |_, _| Action::SetPaintTool(PaintTool::Brush)),
     painting("painting.fill", Icon::Fill, |_, _| Action::SetPaintTool(PaintTool::Fill)),
     painting("painting.smooth", Icon::Soften, |_, _| Action::SetPaintTool(PaintTool::Smooth)),
     painting("painting.erase", Icon::Erase, |_, _| Action::SetPaintTool(PaintTool::Erase)),
+    resizing("painting.smaller", Icon::Down, |_, _| Action::ResizeBrush(1.0 / 1.2)).key(NONE, Key::OpenBracket),
+    resizing("painting.larger", Icon::Up, |_, _| Action::ResizeBrush(1.2)).key(NONE, Key::CloseBracket),
     view("action.help", |_, _| Action::Help),
     mesh("mesh.vertex", Icon::Vertex, Needs::MeshEdit, CHOICE, |_, _| Action::SetElement(Element::Vertex))
         .key(NONE, Key::Num1),
@@ -255,10 +283,23 @@ pub static COMMANDS: &[Command] = &[
         Action::Mesh(MeshOp::MarkEdges { edges, sharp })
     }),
     mesh("mesh.select_loop", Icon::Loop, Needs::Edges, CHOICE, |_, _| Action::SelectLoop).key(NONE, Key::L),
+    choose("mesh.grow", Icon::Grow, Needs::Elements, |_, _| Action::Choose(Choice::Reach(Reach::Grow)))
+        .key(NONE, Key::Period),
+    choose("mesh.shrink", Icon::Shrink, Needs::Elements, |_, _| Action::Choose(Choice::Reach(Reach::Shrink)))
+        .key(NONE, Key::Comma),
+    choose("mesh.linked", Icon::Linked, Needs::Elements, |_, _| Action::Choose(Choice::Reach(Reach::Linked)))
+        .key(NONE, Key::U),
+    choose("mesh.same_color", Icon::Palette, Needs::Faces, |_, _| Action::Choose(Choice::Color)),
+    choose("mesh.same_direction", Icon::Extrude, Needs::Faces, |_, _| {
+        Action::Choose(Choice::Like(Likeness::Direction))
+    }),
+    choose("mesh.same_size", Icon::Inset, Needs::Faces, |_, _| Action::Choose(Choice::Like(Likeness::Size))),
     mesh("mesh.connect", Icon::Connect, Needs::Points, Does("edit_mesh"), |ed, session| {
         Action::Mesh(MeshOp::ConnectVerts { verts: points(ed, session) })
     })
     .key(NONE, Key::J),
+    mesh("mesh.measured_cut", Icon::MeasuredCut, Needs::OneShape, Does("edit_mesh"), |_, _| Action::ToggleCut)
+        .key(NONE, Key::C),
     mesh("mesh.knife", Icon::Knife, Needs::MeshEdit, Does("edit_mesh"), |_, _| Action::ToggleKnife).key(NONE, Key::K),
     mesh("mesh.knife_cut", Icon::Check, Needs::Cut, Does("edit_mesh"), |_, _| Action::FinishKnife)
         .key(NONE, Key::Enter),
@@ -272,6 +313,12 @@ pub static COMMANDS: &[Command] = &[
     mesh("mesh.loop_cut", Icon::LoopCut, Needs::OneEdge, Does("edit_mesh"), |ed, _| {
         Action::Mesh(MeshOp::LoopCut { edge: edge(ed), position: 0.5 })
     }),
+    mesh("mesh.slide", Icon::Slide, Needs::Edges, Does("edit_mesh"), |ed, session| {
+        let mesh = ed.mesh_edit.as_ref().and_then(|e| e.mesh(session.doc()));
+        let position = mesh.map_or(0.25, |m| first_slide(m, &edges(ed)));
+        Action::Mesh(MeshOp::SlideEdges { edges: edges(ed), position })
+    })
+    .key(NONE, Key::G),
     mesh("mesh.merge", Icon::Merge, Needs::Points, Does("edit_mesh"), |ed, session| {
         Action::Mesh(MeshOp::MergeVerts { verts: points(ed, session) })
     }),

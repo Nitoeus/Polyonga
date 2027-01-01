@@ -142,8 +142,8 @@ pub fn show(ctx: &egui::Context, ed: &mut Editor, session: &mut Session) {
             open &= !ui.button(i18n.t("action.cancel")).clicked();
         });
     });
-    // A click outside must not throw the drawing away, but Escape may.
-    let escaped = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    // A click outside must not throw the drawing away, but Escape may, unless it ends typing.
+    let escaped = !ed.left_field && ctx.input(|i| i.key_pressed(egui::Key::Escape));
     if open && !(response.should_close() && escaped) {
         ed.draw2d = Some(draw);
     }

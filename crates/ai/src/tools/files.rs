@@ -133,7 +133,7 @@ impl Toolbox {
     pub(super) fn export_model(&mut self, args: ExportModel) -> Result<ToolOutput, String> {
         let options = args.options();
         let paths = match Format::from_path(&args.path) {
-            Some(Format::Glb) => Package::paths(&args.path, options),
+            Some(format) if format.is_complete() => Package::paths(&args.path, options),
             _ => vec![args.path.clone()],
         };
         paths.iter().try_for_each(|path| check_target(path, args.overwrite))?;

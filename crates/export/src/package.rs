@@ -1,9 +1,10 @@
-//! Everything that goes into the files of a GLB export.
+//! Everything that goes into the files of a GLB or FBX export.
 
 use crate::collision::{Body, bodies};
 use crate::model::Model;
 use crate::options::{Options, Pivot, Summary};
-use crate::{Selection, glb, lod};
+use crate::skeleton::moved_bones;
+use crate::{Format, Selection, fbx, glb, lod};
 use glam::{Mat4, Vec3};
 use polyonga_core::paths::write_atomic;
 use polyonga_core::{Document, ObjectId, Palette};
@@ -29,7 +30,8 @@ impl Package {
 
     pub(crate) fn of(doc: &Document, selection: Selection, options: Options) -> Result<Self, String> {
         let options = options.check();
-        let model = Model::new(doc, &selection, options.skeleton)?;
+        let doc = &*doc.at_rest();
+        let model = Model::new(doc, &selection, options.skeleton, true)?;
         let bounds = model.bounds();
         let pivot = match options.pivot {
             Pivot::Keep => Vec3::ZERO,
@@ -61,7 +63,7 @@ impl Package {
         };
         for rig in self.roots().into_iter().filter_map(|id| self.doc.get(id)?.rig.as_ref()) {
             out.bones += rig.bones().len();
-            out.clips += if glb::moved_bones(rig).is_empty() { 0 } else { rig.clips().len() };
+            out.clips += if moved_bones(rig).is_empty() && rig.shapes().is_empty() { 0 } else { rig.clips().len() };
         }
         out
     }
@@ -78,17 +80,24 @@ impl Package {
     /// Names of all files for the name of the first one.
     pub fn paths(path: &Path, options: Options) -> Vec<PathBuf> {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        let further = (1..=options.check().levels).map(|i| path.with_file_name(format!("{stem}_LOD{i}.glb")));
+        let ending = path.extension().unwrap_or_default().to_string_lossy();
+        let further = (1..=options.check().levels).map(|i| path.with_file_name(format!("{stem}_LOD{i}.{ending}")));
         std::iter::once(path.to_owned()).chain(further).collect()
     }
 
+    /// The ending of the path decides about the format.
     pub fn write(&self, path: &Path) -> Result<(), String> {
+        let write = match Format::from_path(path) {
+            Some(Format::Glb) => glb::write,
+            Some(Format::Fbx) => fbx::write,
+            _ => return Err("the file name must end in .glb, .fbx, .obj or .stl".into()),
+        };
         let paths = Self::paths(path, self.options);
         // All of them are made first, so that a problem leaves no half of them behind.
         let mut files = Vec::with_capacity(paths.len());
         for (level, path) in paths.iter().enumerate() {
             let name = path.file_stem().unwrap_or_default().to_string_lossy();
-            files.push(glb::write(self, level, &name)?);
+            files.push(write(self, level, &name)?);
         }
         paths.iter().zip(files).try_for_each(|(path, file)| write_atomic(path, &file))
     }

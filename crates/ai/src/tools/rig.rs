@@ -135,6 +135,7 @@ pub(super) fn definition() -> ToolDef {
             &["ids"],
         ),
     )
+    .more(&["count"])
 }
 
 pub(super) fn find(rig: &Rig, name: &str) -> Result<BoneId, String> {

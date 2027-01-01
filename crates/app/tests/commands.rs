@@ -137,7 +137,7 @@ fn shapes_become_smooth() {
     let mut ui = open();
     add(&mut ui, Shape::Cylinder(Default::default()));
     shot(&mut ui, "look_flat");
-    click(&mut ui, "Smooth");
+    reach(&mut ui, "Smooth");
     assert_eq!(smooth(&ui), DEFAULT_SMOOTH);
     ui.get_by_role_and_label(Role::SpinButton, "Sharp above °");
     shot(&mut ui, "look_smooth");

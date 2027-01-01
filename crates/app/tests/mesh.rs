@@ -114,7 +114,7 @@ fn modifiers_follow_the_edit() {
     click(&mut ui, "Şekle geri dön");
     let object = ui.state().shared.lock().doc().objects()[0].clone();
     assert!(matches!(object.shape, Some(Shape::Box(_))) && object.modifiers.len() == 1 && object.source.is_none());
-    click(&mut ui, "Hepsini uygula");
+    reach(&mut ui, "Hepsini uygula");
     assert_eq!(mesh(&ui).faces.len(), 12);
     assert!(ui.state().shared.lock().doc().objects()[0].modifiers.is_empty());
 }
@@ -126,6 +126,9 @@ fn soft_selection_takes_neighbors_along() {
     let start = mesh(&ui);
     let up = (0..start.positions.len()).max_by(|&a, &b| start.positions[a].y.total_cmp(&start.positions[b].y)).unwrap();
     ui.state_mut().editor.mesh_edit.as_mut().unwrap().pick(Some(Picked::Vertex(up as u32)), false);
+    let soft = ui.get_by_label("Soft selection");
+    soft.scroll_to_me();
+    ui.run();
     click(&mut ui, "Soft selection");
     ui.get_by_role_and_label(Role::SpinButton, "Radius");
     shot(&mut ui, "edit_soft");
@@ -140,6 +143,7 @@ fn soft_selection_takes_neighbors_along() {
 fn every_tool_works_from_the_panel() {
     let mut ui = open();
     edit(&mut ui, Shape::Cylinder(Default::default()), vec![], Element::Edge);
+    click(&mut ui, "More tools");
     let rim = |ui: &Ui| {
         let mesh = mesh(ui);
         let high = |v: u32| mesh.positions[v as usize].y > 0.99;
@@ -151,13 +155,13 @@ fn every_tool_works_from_the_panel() {
     };
     let edge = rim(&ui);
     pick(&mut ui, Picked::Edge(edge), false);
-    click(&mut ui, "Select loop");
+    reach(&mut ui, "Select loop");
     assert_eq!(ui.state().editor.mesh_edit.as_ref().unwrap().edges.len(), 12);
-    click(&mut ui, "Keep sharp");
+    reach(&mut ui, "Keep sharp");
     assert_eq!(mesh(&ui).sharp.len(), 12);
-    click(&mut ui, "Keep sharp");
+    reach(&mut ui, "Keep sharp");
     assert!(mesh(&ui).sharp.is_empty());
-    click(&mut ui, "Bevel edges");
+    reach(&mut ui, "Bevel edges");
     assert!(mesh(&ui).faces.len() > 14);
     assert_closed(&mesh(&ui));
 
@@ -170,7 +174,7 @@ fn every_tool_works_from_the_panel() {
     pick(&mut ui, Picked::Face(top), false);
     pick(&mut ui, Picked::Face(bottom), true);
     act(&mut ui, Action::Mesh(MeshOp::InsetFaces { faces: vec![top, bottom], amount: 0.5, together: false }));
-    click(&mut ui, "Bridge");
+    reach(&mut ui, "Bridge");
     assert_closed(&mesh(&ui));
     shot(&mut ui, "edit_bridge");
 
@@ -181,8 +185,8 @@ fn every_tool_works_from_the_panel() {
     for edge in check(&mesh(&ui)).open_edges {
         pick(&mut ui, Picked::Edge((edge.0.min(edge.1), edge.0.max(edge.1))), true);
     }
-    click(&mut ui, "Extrude");
-    click(&mut ui, "Fill hole");
+    reach(&mut ui, "Extrude");
+    reach(&mut ui, "Fill hole");
     assert!(check(&mesh(&ui)).open_edges.is_empty());
 
     // Commands say what they need.

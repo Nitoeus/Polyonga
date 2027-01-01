@@ -15,6 +15,7 @@ pub mod picture;
 mod pipelines;
 mod renderer;
 mod shadow;
+mod sheets;
 mod target;
 pub mod weights;
 
@@ -23,4 +24,5 @@ pub use egui_wgpu::wgpu;
 pub use ghosts::Ghost;
 pub use light::Light;
 pub use renderer::{Backdrop, Frame, Line, Renderer};
+pub use sheets::Sheet;
 pub use target::Target;

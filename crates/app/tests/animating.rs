@@ -265,6 +265,9 @@ fn clips_are_listed_renamed_and_removed() {
     ui.key_press_modifiers(Modifiers::COMMAND, Key::A);
     ui.get_by_label("Name of the clip").type_text("Wave");
     ui.run();
+    assert_eq!(clip(&ui).name, "Clip 2", "the name is not complete yet");
+    ui.key_press(Key::Enter);
+    ui.run();
     assert_eq!((clip(&ui).name.as_str(), rig(&ui).clips().len()), ("Wave", 2));
     click(&mut ui, "Clip 1");
     assert_eq!(clip(&ui).name, "Clip 1");

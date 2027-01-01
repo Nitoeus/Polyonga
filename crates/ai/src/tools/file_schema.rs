@@ -4,7 +4,7 @@ use super::schema::{ToolDef, about, flag, ids, light, number, object, one_of, ra
 use serde_json::json;
 
 pub(super) fn definitions() -> Vec<ToolDef> {
-    let path = || about(text(), "Absolute path.");
+    let path = text;
     let discard = || about(flag(), "Ask the user first.");
     vec![
         ToolDef::files(
@@ -27,7 +27,7 @@ pub(super) fn definitions() -> Vec<ToolDef> {
                 &["path"],
             ),
         )
-        .more(&["yaw", "pitch", "opaque", "shadow", "light"]),
+        .more(&["directions", "turn_seconds", "yaw", "pitch", "opaque", "shadow", "light", "size", "ids"]),
         ToolDef::files("new_project", "Starts an empty project.", object(json!({ "discard_changes": discard() }), &[])),
         ToolDef::files(
             "open_project",
@@ -57,7 +57,7 @@ pub(super) fn definitions() -> Vec<ToolDef> {
         ),
         ToolDef::files(
             "export_model",
-            "Exports .glb for game engines, .obj, or .stl for 3D printing. engine sets good defaults for the rest.",
+            "Exports .glb or .fbx for game engines, .obj, or .stl for 3D printing. engine sets good defaults for the rest.",
             object(
                 json!({
                     "path": path(),
@@ -75,10 +75,10 @@ pub(super) fn definitions() -> Vec<ToolDef> {
                 &["path"],
             ),
         )
-        .more(&["skeleton", "merge", "pivot", "scale", "levels", "collision", "collision_parts"]),
+        .more(&["skeleton", "merge", "pivot", "scale", "levels", "collision", "collision_parts", "ids"]),
         ToolDef::files(
             "import_model",
-            "Adds a .glb, .obj or .polyonga file to the project, or a kit of parts (.json).",
+            "Adds a .glb, .fbx, .obj or .polyonga file to the project, or a kit of parts (.json).",
             object(json!({ "path": path() }), &["path"]),
         ),
     ]

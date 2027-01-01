@@ -1,10 +1,14 @@
 //! Editing single vertices, edges and faces of an object.
 
 mod adjust;
+mod choosing;
 mod knife;
+mod measured_cut;
 
-pub use adjust::{Adjust, Grip};
+pub use adjust::{Adjust, first_slide};
+pub use choosing::Choice;
 pub use knife::Knife;
+pub use measured_cut::{Extent, MAX_CUTS, MeasuredCut};
 
 use glam::{Mat4, Vec3};
 use polyonga_core::geometry::edit::{center_of, weights};
@@ -41,6 +45,7 @@ pub struct MeshEdit {
     pub faces: BTreeSet<usize>,
     pub adjust: Option<Adjust>,
     pub knife: Option<Knife>,
+    pub cut: Option<MeasuredCut>,
     /// Moves nearby vertices along with the selected ones.
     pub is_soft: bool,
     pub radius: f32,
@@ -69,6 +74,7 @@ impl MeshEdit {
             faces: BTreeSet::new(),
             adjust: None,
             knife: None,
+            cut: None,
             is_soft: false,
             radius: 0.5,
             symmetry: None,
@@ -103,6 +109,23 @@ impl MeshEdit {
         self.verts.clear();
         self.edges.clear();
         self.faces.clear();
+    }
+
+    /// A cut has been started, and clicks belong to it.
+    pub fn is_cutting(&self) -> bool {
+        self.knife.is_some() || self.cut.is_some()
+    }
+
+    pub fn is_cut_ready(&self) -> bool {
+        self.cut.is_some() || self.knife.as_ref().is_some_and(Knife::is_ready)
+    }
+
+    pub fn has(&self, picked: Picked) -> bool {
+        match picked {
+            Picked::Vertex(v) => self.verts.contains(&v),
+            Picked::Edge(e) => self.edges.contains(&e),
+            Picked::Face(f) => self.faces.contains(&f),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -212,6 +235,7 @@ impl MeshEdit {
     /// Runs an operation and selects its result.
     pub fn run(&mut self, session: &mut Session, op: MeshOp) -> Result<(), String> {
         let start = Arc::new(self.mesh(session.doc()).ok_or("the object has to be turned into a mesh first")?.clone());
+        let before = session.doc().clone();
         let result = session.edit(|doc| doc.edit_mesh_symmetric(self.id, &op, self.symmetry))?;
         self.clear();
         self.forget_weights();
@@ -220,7 +244,7 @@ impl MeshEdit {
             Element::Edge => self.edges = result.edges.into_iter().collect(),
             Element::Face => self.faces = result.faces.into_iter().collect(),
         }
-        self.adjust = Adjust::new(start, op, self.symmetry, session.revision());
+        self.adjust = Adjust::new(before, start, op, self.symmetry, session.revision());
         Ok(())
     }
 
@@ -228,7 +252,8 @@ impl MeshEdit {
     pub fn readjust(&mut self, session: &mut Session) -> Result<(), String> {
         let Some(adjust) = &mut self.adjust else { return Ok(()) };
         let mesh = adjust.apply()?;
-        session.amend(|doc| {
+        // Shape keys follow from the mesh before the operation, not from its last result.
+        session.remake(&adjust.before, |doc| {
             doc.get_mut(self.id)?.shape = Some(Shape::Mesh(mesh.into()));
             Ok(())
         })?;
@@ -247,6 +272,9 @@ impl MeshEdit {
         }
         if self.knife.as_ref().is_some_and(|k| k.revision != session.revision()) {
             self.knife = None;
+        }
+        if self.cut.as_ref().is_some_and(|c| c.revision != session.revision()) {
+            self.cut = None;
         }
     }
 }

@@ -8,6 +8,18 @@ use polyonga_export::{Options, export};
 use serde_json::{Value, json};
 
 #[test]
+fn imports_fbx_files() {
+    let mut doc = Document::default();
+    doc.add(Object::new("crate", Some(Shape::Box(Default::default())))).unwrap();
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("import-tool.fbx");
+    export(&doc, None, &path, Options::default()).unwrap();
+    let session = SharedSession::default();
+    let mut tools = Toolbox::new(session.clone(), || Err("not needed".into()));
+    tools.call("import_model", json!({ "path": path })).unwrap();
+    assert_eq!(session.lock().doc().objects()[0].name, "crate");
+}
+
+#[test]
 fn imports_glb_files_and_says_what_is_missing() {
     let mut doc = Document::default();
     let id = doc.add(Object::new("crate", Some(Shape::Box(Default::default())))).unwrap();
@@ -33,7 +45,7 @@ fn imports_glb_files_and_says_what_is_missing() {
     bytes[at..at + 4].copy_from_slice(&[0xFF, 0xD8, 0xFF, 0xE0]);
     std::fs::write(&path, bytes).unwrap();
     let report = import().unwrap();
-    assert!(report["notes"].to_string().contains("JPEG"), "{report}");
+    assert!(report["notes"].to_string().contains("could not be read"), "{report}");
     assert_eq!(session.lock().doc().objects().len(), 2);
 
     std::fs::write(&path, b"glTF").unwrap();

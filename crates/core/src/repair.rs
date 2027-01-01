@@ -3,6 +3,8 @@ use crate::eval::Evaluated;
 use crate::object::ObjectId;
 use polyonga_geometry::Shape;
 use polyonga_geometry::check::{check, repair};
+use polyonga_geometry::follow::follow;
+use std::sync::Arc;
 
 impl Document {
     /// Fixes holes, flat triangles and turned faces of an object. Modifiers stay when the
@@ -17,8 +19,15 @@ impl Document {
             }
             self.make_editable(id, evaluated)?;
         }
-        if let Some(Shape::Mesh(mesh)) = &mut self.get_mut(id)?.shape {
-            *mesh = repair(mesh).into();
+        let object = self.get_mut(id)?;
+        if let Some(Shape::Mesh(mesh)) = &mut object.shape {
+            let old = std::mem::replace(mesh, repair(mesh).into());
+            // The shape keys fit the mesh that was just made, which nobody else knows.
+            if let Some(morphs) = object.morphs.as_mut().filter(|m| m.active().is_none()) {
+                let lists: Vec<_> = morphs.keys().iter().map(|k| &k.moves[..]).collect();
+                let moves = follow(&old, &lists, mesh);
+                Arc::make_mut(morphs).replace_moves(&moves);
+            }
         }
         Ok(!was_mesh)
     }

@@ -63,7 +63,7 @@ impl Editor {
         match next {
             Next::New => {
                 session.open(Document::default(), None);
-                self.reset_modes();
+                self.enter_project(session);
                 self.frame(session);
             }
             Next::Example(id) => {
@@ -82,7 +82,7 @@ impl Editor {
     fn open_example(&mut self, session: &mut Session, id: &str) -> Result<(), String> {
         let example = Example::find(id)?;
         session.open(example.build(&self.library, self.settings.lang)?, None);
-        self.reset_modes();
+        self.enter_project(session);
         let is_moving = example.has_clips();
         self.enter(if is_moving { Workspace::Animate } else { Workspace::Model });
         session.selection = session.doc().objects().iter().filter(|o| o.rig.is_some()).map(|o| o.id).collect();

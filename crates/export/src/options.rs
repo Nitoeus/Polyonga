@@ -62,7 +62,7 @@ impl Collision {
     }
 }
 
-/// How a GLB file is written. Other formats only contain the surface.
+/// How a GLB or FBX file is written. Other formats only contain the surface.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {

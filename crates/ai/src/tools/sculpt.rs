@@ -1,7 +1,7 @@
 //! Brushes and even surfaces.
 
-use super::schema::{ToolDef, about, axis, flag, id, list, number, object, one_of, range, vec3};
-use super::{ToolOutput, Toolbox};
+use super::schema::{ToolDef, about, axis, flag, id, list, number, object, one_of, range, text, vec3};
+use super::{ToolOutput, Toolbox, shape_keys};
 use polyonga_core::ObjectId;
 use polyonga_core::geometry::Axis;
 use polyonga_core::sculpt::Stroke;
@@ -20,6 +20,8 @@ pub struct Sculpt {
     #[serde(default)]
     strokes: Vec<Stroke>,
     symmetry: Option<Axis>,
+    /// The strokes only change this shape key.
+    shape_key: Option<String>,
 }
 
 pub(super) fn definition() -> ToolDef {
@@ -43,10 +45,12 @@ pub(super) fn definition() -> ToolDef {
                     "{\"brush\":\"inflate, flatten, smooth, pinch or grab\",\"points\":[[x,y,z]],\"radius\":0.2}. Also strength, invert, offset (for grab).",
                 ),
                 "symmetry": axis(),
+                "shape_key": about(text(), "The strokes change only this shape key, which is made if there is none."),
             }),
             &["id"],
         ),
     )
+    .more(&["symmetry", "shape_key"])
 }
 
 impl Toolbox {
@@ -57,15 +61,24 @@ impl Toolbox {
         if args.strokes.iter().map(|s| s.points.len()).sum::<usize>() > MAX_POINTS {
             return Err(format!("one call can use up to {MAX_POINTS} points"));
         }
-        let doc = self.session.lock().doc().clone();
-        let evaluated = self.evaluator.object(&doc, args.id);
-        self.edit(|doc| {
-            doc.make_editable(args.id, &evaluated)?;
+        let id = args.id;
+        let key = args.shape_key.as_deref().map(str::trim);
+        self.edit_in_steps(|steps, evaluator| {
+            let before = key.map(|_| shape_keys::leave(steps, id)).transpose()?.flatten();
+            let evaluated = evaluator.finished(steps.doc(), id);
+            steps.edit(|doc| doc.make_editable(id, &evaluated))?;
+            // New faces belong to the rest, and all keys follow it.
             if let Some(detail) = args.detail {
-                doc.remesh(args.id, detail)?;
+                steps.edit(|doc| doc.remesh(id, detail))?;
             }
-            if args.strokes.is_empty() { Ok(()) } else { doc.sculpt(args.id, &args.strokes, args.symmetry) }
+            if let Some(key) = key {
+                shape_keys::begin(steps, id, key)?;
+            }
+            if !args.strokes.is_empty() {
+                steps.edit(|doc| doc.sculpt(id, &args.strokes, args.symmetry))?;
+            }
+            if key.is_some() { shape_keys::give_back(steps, id, before.as_deref()) } else { Ok(()) }
         })?;
-        self.report(&[args.id])
+        self.report(&[id])
     }
 }

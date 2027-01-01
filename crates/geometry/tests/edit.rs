@@ -7,7 +7,7 @@ use polyonga_geometry::edit::{edge_loop, region_border, weights};
 use polyonga_geometry::sharp::edge_key;
 use polyonga_geometry::topology::unique_edges;
 use polyonga_geometry::triangulate::triangulate;
-use polyonga_geometry::{CutPoint, Mesh, MeshOp, Normals, Shape};
+use polyonga_geometry::{Axis, CutPoint, Mesh, MeshOp, Normals, Plane, Shape};
 
 fn cube() -> Mesh {
     Shape::Box(Default::default()).build()
@@ -187,6 +187,50 @@ fn cuts_with_the_knife() {
     assert_eq!(ring.faces.len(), 10);
     let inside = vec![CutPoint::Face { face: up, position: center }];
     assert!(MeshOp::Cut { points: inside }.apply(&cube).is_err());
+}
+
+#[test]
+fn cuts_at_measured_places() {
+    let cube = cube();
+    let cut = |at: &[f32], faces: &[usize]| MeshOp::PlaneCut { axis: Axis::Y, at: at.into(), faces: faces.into() };
+    let result = cut(&[0.3, 0.6], &[]).apply(&cube).unwrap();
+    assert_solid("two rings", &result.mesh);
+    assert_eq!((result.mesh.faces.len(), result.edges.len()), (6 + 8, 8));
+    assert!((result.mesh.volume() - 1.0).abs() < 1e-5, "the shape stays the same");
+    let heights: Vec<f32> = result.edges.iter().map(|e| result.mesh.positions[e.0 as usize].y).collect();
+    assert!(heights.iter().all(|y| *y == 0.3 || *y == 0.6), "{heights:?}");
+    // The same place again, places outside and those at the border change nothing.
+    assert!(cut(&[0.3], &[]).apply(&result.mesh).is_err());
+    assert!(cut(&[0.0, 1.0, 7.0], &[]).apply(&cube).is_err());
+    assert!(cut(&[f32::NAN], &[]).apply(&cube).is_err() && cut(&[0.5; 101], &[]).apply(&cube).is_err());
+
+    // Only one side; its neighbors get the new corners.
+    let side = (0..6).find(|&f| cube.face_normal(f).x > 0.9).unwrap();
+    let one = cut(&[0.5], &[side]).apply(&cube).unwrap();
+    assert_solid("one side", &one.mesh);
+    assert_eq!((one.mesh.faces.len(), one.edges.len()), (7, 1));
+
+    for shape in Shape::all() {
+        let mesh = shape.build();
+        let (min, size) = (mesh.bounds().min, mesh.bounds().size());
+        for axis in Axis::ALL {
+            let at = [0.21, 0.5, 0.83].map(|part| min[axis as usize] + size[axis as usize] * part).to_vec();
+            let out = apply(&mesh, MeshOp::PlaneCut { axis, at, faces: vec![] });
+            assert_solid(&format!("{} {axis:?}", shape.kind()), &out);
+            assert!((out.volume() - mesh.volume()).abs() < mesh.volume() * 1e-3, "{} {axis:?}", shape.kind());
+        }
+    }
+}
+
+#[test]
+fn measured_cuts_follow_the_symmetry() {
+    let cube = cube();
+    let plane = Plane { axis: Axis::X, at: 0.0 };
+    let op = MeshOp::PlaneCut { axis: Axis::X, at: vec![0.3], faces: vec![] };
+    let both = op.apply_symmetric(&cube, Some(plane)).unwrap().mesh;
+    assert_solid("both", &both);
+    assert_eq!(both.faces.len(), 6 + 8);
+    assert!(plane.twins(&both).iter().all(Option::is_some));
 }
 
 #[test]

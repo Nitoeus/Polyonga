@@ -23,9 +23,9 @@
 
 ### Parts and shapes
 
-Pick a part, click where it should go, done. Seven kits bring houses, nature, furniture, vehicles, characters, dungeons and tools, and what you build can become a part of your own kit.
+Pick a part, click where it should go, done. Seven kits bring houses, nature, furniture, vehicles, characters, dungeons and tools, and what you build can become a part of your own kit. Scatter copies over a surface, or link them so that all change together.
 
-18 shapes stay adjustable at any time and look flat or smooth. Draw an outline to pull it out or turn it, cut shapes out of each other, and stack modifiers such as bevel, repeat, twist and bend.
+19 shapes, 3D text among them, stay adjustable at any time and look flat or smooth. Draw an outline to pull it out or turn it, cut shapes out of each other, and stack modifiers such as bevel, repeat, twist and bend.
 
 <p align="center">
   <picture>
@@ -47,11 +47,11 @@ Move the points, edges and faces of any shape while its modifiers keep working. 
 
 ### Color, skeletons and movement
 
-Palettes recolor a whole model at once, with metal, glass and light. Paint directly on the surface, or put pictures on it; the flat layout is made for you. A skeleton fits itself to a person or an animal, and ready movements such as walking and jumping turn into clips that you can change key by key.
+Palettes recolor a whole model at once, with metal, glass and light. Paint directly on the surface, or put pictures on it; the flat layout is made for you. A skeleton fits itself to a person or an animal, and ready movements such as walking and jumping turn into clips that you can change key by key. Shape keys mix other forms of a shape into it, such as a smile.
 
 ### Ready for games, printing and pictures
 
-Export GLB for game engines, OBJ, STL for 3D printing, or pictures and sprite strips from up to 16 directions. GLB models with their textures, skeletons and clips, and OBJ models can be added to a project.
+Export GLB or FBX for game engines, OBJ, STL for 3D printing, or pictures and sprite strips from up to 16 directions. GLB and FBX models with their textures, skeletons, shape keys and clips, and OBJ models can be added to a project.
 
 <p align="center">
   <picture>

@@ -84,6 +84,9 @@ impl Editor {
         self.sculpt = None;
         self.painting = None;
         self.placing = None;
+        self.hole = None;
+        self.scatter = None;
+        self.along = None;
         let Resting { tab, tool } = self.resting[workspace as usize];
         (self.left_tab, self.tool) = (tab, tool);
     }
@@ -97,12 +100,20 @@ impl Editor {
             self.enter(other);
         }
         self.tool = tool;
+        if matches!(tool, Tool::Paint | Tool::Pick) {
+            self.open_uv(false);
+        }
         self.sculpt = None;
         self.painting = None;
-        if tool == Tool::Measure
-            && let Some(edit) = &mut self.mesh_edit
-        {
-            edit.knife = None;
+        self.hole = None;
+        self.scatter = None;
+        self.along = None;
+        if let Some(edit) = &mut self.mesh_edit {
+            // The arrow of the last operation makes room for the handles of the tool.
+            edit.adjust = None;
+            if tool == Tool::Measure {
+                (edit.knife, edit.cut) = (None, None);
+            }
         }
     }
 

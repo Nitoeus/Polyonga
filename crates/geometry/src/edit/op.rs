@@ -72,6 +72,12 @@ pub enum MeshOp {
         edges: Vec<(u32, u32)>,
         distance: f32,
     },
+    /// Moves rows of edges along the faces beside them: `position` 1 is the next edge toward
+    /// higher coordinates, -1 the one on the other side.
+    SlideEdges {
+        edges: Vec<(u32, u32)>,
+        position: f32,
+    },
     /// Connects two rows of open edges.
     BridgeEdges {
         edges: Vec<(u32, u32)>,
@@ -94,6 +100,13 @@ pub enum MeshOp {
     /// Cuts faces along a path. Points that follow each other have to touch a common face.
     Cut {
         points: Vec<CutPoint>,
+    },
+    /// Straight cuts at places along an axis, through the given faces or the whole mesh.
+    PlaneCut {
+        axis: Axis,
+        at: Vec<f32>,
+        #[serde(default)]
+        faces: Vec<usize>,
     },
     ExtrudeFaces {
         faces: Vec<usize>,
@@ -144,6 +157,9 @@ fn yes() -> bool {
     true
 }
 
+/// Places of one plane cut.
+const MAX_PLACES: usize = 100;
+
 impl MeshOp {
     /// Reports elements that do not exist and numbers that make no sense.
     pub(super) fn check(&self, mesh: &Mesh) -> Result<(), String> {
@@ -167,7 +183,9 @@ impl MeshOp {
                 verts = v;
                 numbers.x = *width;
             }
-            Self::BevelEdges { edges: e, width: number, .. } | Self::ExtrudeEdges { edges: e, distance: number } => {
+            Self::BevelEdges { edges: e, width: number, .. }
+            | Self::ExtrudeEdges { edges: e, distance: number }
+            | Self::SlideEdges { edges: e, position: number } => {
                 edges = e;
                 numbers.x = *number;
             }
@@ -177,6 +195,13 @@ impl MeshOp {
             Self::ExtrudeFaces { faces: f, distance: number } | Self::InsetFaces { faces: f, amount: number, .. } => {
                 faces = f;
                 numbers.x = *number;
+            }
+            Self::PlaneCut { at, faces: f, .. } => {
+                if at.len() > MAX_PLACES {
+                    return Err("one step can cut at up to 100 places".into());
+                }
+                faces = f;
+                numbers.x = at.iter().sum();
             }
             Self::BridgeFaces { faces: f }
             | Self::SubdivideFaces { faces: f }

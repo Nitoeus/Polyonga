@@ -1,9 +1,14 @@
 //! Small line icons, drawn in a 0..1 square so that they stay sharp at any scale.
 
+mod choice;
 mod lines;
 mod mesh;
+mod pictures;
+
+pub use pictures::picture;
 
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
+use polyonga_core::HoleKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -81,11 +86,29 @@ pub enum Icon {
     Sharp,
     Loop,
     LoopCut,
+    Slide,
     Knife,
+    MeasuredCut,
+    Hole(HoleKind),
     Connect,
     Merge,
     Subdivide,
     Flip,
+    Grow,
+    Shrink,
+    Linked,
+    /// Copies on a surface.
+    Scatter,
+    /// Copies along a line.
+    Along,
+    /// The same step once more.
+    Repeat,
+    /// Only one part of the model is shown.
+    Alone,
+    /// A picture to model after.
+    Reference,
+    /// Another form of the same shape.
+    Smile,
 }
 
 impl Icon {
@@ -113,6 +136,20 @@ impl Icon {
                 dot(0.5, 0.5, 0.2);
             }
             Icon::Connect => [(0.2, 0.8), (0.8, 0.2)].iter().for_each(|&(x, y)| dot(x, y, 0.13)),
+            Icon::Alone | Icon::Grow => {
+                let inner = Rect::from_min_max(at((0.38, 0.38)), at((0.62, 0.62)));
+                painter.rect_filled(inner, 0.0, color);
+            }
+            Icon::Scatter => {
+                [(0.5, 0.2, 0.1), (0.2, 0.44, 0.08), (0.8, 0.4, 0.08)].iter().for_each(|&(x, y, r)| dot(x, y, r))
+            }
+            Icon::Along => {
+                [(0.1, 0.8), (0.36, 0.56), (0.62, 0.46), (0.9, 0.2)].iter().for_each(|&(x, y)| dot(x, y, 0.1))
+            }
+            Icon::Smile => {
+                painter.circle_stroke(at((0.5, 0.5)), 0.42 * rect.width(), stroke);
+                [(0.35, 0.4), (0.65, 0.4)].iter().for_each(|&(x, y)| dot(x, y, 0.07));
+            }
             Icon::Merge => dot(0.5, 0.5, 0.11),
             Icon::Eye => dot(0.5, 0.5, 0.13),
             Icon::Vertex => [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)].iter().for_each(|&(x, y)| dot(x, y, 0.13)),

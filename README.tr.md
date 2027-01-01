@@ -23,9 +23,9 @@
 
 ### Parçalar ve şekiller
 
-Bir parça seçin, koymak istediğiniz yere tıklayın, bu kadar. Yedi pakette binalar, doğa, mobilya, araçlar, karakterler, zindan parçaları ve aletler var; yaptıklarınız da kendi paketinizin parçası olabilir.
+Bir parça seçin, koymak istediğiniz yere tıklayın, bu kadar. Yedi pakette binalar, doğa, mobilya, araçlar, karakterler, zindan parçaları ve aletler var; yaptıklarınız da kendi paketinizin parçası olabilir. Kopyaları bir yüzeye serpin ya da hepsi birlikte değişsin diye bağlayın.
 
-18 şeklin ayarları her zaman değiştirilebilir; her biri düz ya da yumuşak görünebilir. Bir çizgi çizip hacim verin ya da döndürün, şekilleri birbirinden kesin; kenar yumuşatma, tekrarlama, burkma ve bükme gibi değiştiricileri üst üste ekleyin.
+3B yazı dahil 19 şeklin ayarları her zaman değiştirilebilir; her biri düz ya da yumuşak görünebilir. Bir çizgi çizip hacim verin ya da döndürün, şekilleri birbirinden kesin; kenar yumuşatma, tekrarlama, burkma ve bükme gibi değiştiricileri üst üste ekleyin.
 
 <p align="center">
   <picture>
@@ -47,11 +47,11 @@ Her şeklin noktalarını, kenarlarını ve yüzeylerini taşıyın; değiştiri
 
 ### Renk, iskelet ve hareket
 
-Paletler bütün modelin rengini bir kerede değiştirir; metal, cam ve ışık da vardır. Doğrudan yüzeyi boyayın veya üstüne resim koyun; düz açılımı program yapar. İskelet, kişiye veya hayvana kendiliğinden oturur; yürüme ve zıplama gibi hazır hareketler, anahtar anahtar değiştirebileceğiniz kliplere dönüşür.
+Paletler bütün modelin rengini bir kerede değiştirir; metal, cam ve ışık da vardır. Doğrudan yüzeyi boyayın veya üstüne resim koyun; düz açılımı program yapar. İskelet, kişiye veya hayvana kendiliğinden oturur; yürüme ve zıplama gibi hazır hareketler, anahtar anahtar değiştirebileceğiniz kliplere dönüşür. Şekil anahtarları gülümseme gibi başka biçimleri modele karıştırır.
 
 ### Oyun, baskı ve resim için hazır
 
-Oyun motorları için GLB, ayrıca OBJ, 3D baskı için STL ya da 16 yöne kadar resim ve sprite şeridi olarak dışa aktarın. OBJ biçimindeki modeller projeye eklenebilir.
+Oyun motorları için GLB veya FBX, ayrıca OBJ, 3D baskı için STL ya da 16 yöne kadar resim ve sprite şeridi olarak dışa aktarın. GLB ve FBX modelleri dokuları, iskeletleri, şekil anahtarları ve klipleriyle, OBJ modelleri de renkleriyle projeye eklenebilir.
 
 <p align="center">
   <picture>

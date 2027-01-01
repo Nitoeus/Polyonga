@@ -92,6 +92,7 @@ fn the_light_of_the_camera_only_reaches_the_shade() {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         let rgba = renderer.render_image([64; 2], &frame).unwrap();
@@ -132,6 +133,7 @@ fn renders_the_model_on_a_transparent_background() {
         lines: &[],
         lines_on_top: &[],
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     let pixels = renderer.render_image([65, 65], &frame).unwrap();
@@ -173,6 +175,7 @@ fn part_sheet() {
                 lines: &[],
                 lines_on_top: &[],
                 ghosts: &[],
+                sheets: &[],
                 pixels_per_point: 1.0,
             };
             let pixels = renderer.render_image([cell as u32; 2], &frame).unwrap();
@@ -210,6 +213,7 @@ fn smooth_shapes_have_no_visible_faces() {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         let pixels = renderer.render_image([129, 129], &frame).unwrap();
@@ -248,6 +252,7 @@ fn a_patched_mesh_looks_like_a_new_one() {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         renderer.render_image([160, 160], &frame).unwrap()
@@ -281,6 +286,7 @@ fn middle(doc: &Document, light: Light) -> [u8; 4] {
         lines: &[],
         lines_on_top: &[],
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     let pixels = block_on(headless::renderer()).unwrap().render_image([65, 65], &frame).unwrap();
@@ -351,6 +357,7 @@ fn pictures_lie_the_right_way_up_on_the_surface() {
         lines: &[],
         lines_on_top: &[],
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     let pixels = block_on(headless::renderer()).unwrap().render_image([200, 200], &frame).unwrap();
@@ -399,6 +406,7 @@ fn a_patched_picture_looks_like_a_new_one() {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         renderer.render_image([200, 200], &frame).unwrap()
@@ -452,6 +460,7 @@ fn patching_a_picture_is_quick() {
         lines: &[],
         lines_on_top: &[],
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     let mut renderer = block_on(headless::renderer()).unwrap();
@@ -517,6 +526,7 @@ fn a_baked_model_looks_like_the_original() {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         Image { width: 400, height: 400, rgba: renderer.render_image([400, 400], &frame).unwrap() }
@@ -574,6 +584,7 @@ fn a_million_triangles_are_drawn_quickly() {
                     lines: &[],
                     lines_on_top: &[],
                     ghosts: &[],
+                    sheets: &[],
                     pixels_per_point: 1.0,
                 };
                 let start = std::time::Instant::now();

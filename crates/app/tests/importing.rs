@@ -1,4 +1,4 @@
-//! Adding GLB models with skeletons and pictures to a project.
+//! Adding GLB and FBX models with skeletons and pictures to a project.
 
 mod common;
 
@@ -34,26 +34,27 @@ fn brings_people_with_their_clips() {
         [Starter::Walk, Starter::Jump].into_iter().try_for_each(|s| rig.add_starter(s, s.kind(), unit))
     })
     .unwrap();
-    let path = data_dir().join("walker.glb");
-    export(&doc, None, &path, Options { skeleton: true, ..Options::default() }).unwrap();
+    for kind in ["glb", "fbx"] {
+        let path = data_dir().join(format!("walker.{kind}"));
+        export(&doc, None, &path, Options { skeleton: true, ..Options::default() }).unwrap();
 
-    receive(&mut ui, &path);
-    let shared = ui.state().shared.clone();
-    {
-        let session = shared.lock();
-        assert_eq!(session.selection.len(), 1);
-        let rig = session.doc().get(session.selection[0]).unwrap().rig.clone().unwrap();
-        assert_eq!(rig.clips().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["walk", "jump"]);
+        receive(&mut ui, &path);
+        let shared = ui.state().shared.clone();
+        {
+            let session = shared.lock();
+            assert_eq!(session.selection.len(), 1);
+            let rig = session.doc().get(session.selection[0]).unwrap().rig.clone().unwrap();
+            assert_eq!(rig.clips().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["walk", "jump"]);
+        }
+        act(&mut ui, Action::Enter(Workspace::Animate));
+        ui.state_mut().editor.animating.seek(8.0);
+        ui.run();
+        shot(&mut ui, &format!("import_clip_{kind}"));
+        // One step back removes everything that came with the file.
+        act(&mut ui, Action::Undo);
+        assert_eq!(object_count(&ui), 0);
     }
-    act(&mut ui, Action::Enter(Workspace::Animate));
-    ui.state_mut().editor.animating.seek(8.0);
-    ui.run();
-    shot(&mut ui, "import_clip");
-    // One step back removes everything that came with the file.
-    act(&mut ui, Action::Undo);
-    assert_eq!(object_count(&ui), 0);
 }
-
 #[test]
 fn tells_what_was_left_out() {
     let mut ui = start(vec2(1360.0, 840.0), Lang::Tr, true);
@@ -73,14 +74,14 @@ fn tells_what_was_left_out() {
     act(&mut ui, Action::Enter(Workspace::Color));
     shot(&mut ui, "import_picture");
 
-    // The start of the picture says that it is a JPEG.
+    // The start of the picture says that it is a JPEG, but the rest is not.
     let mut bytes = std::fs::read(&path).unwrap();
     let at = bytes.windows(4).position(|w| w == b"\x89PNG").unwrap();
     bytes[at..at + 4].copy_from_slice(&[0xFF, 0xD8, 0xFF, 0xE0]);
     let photo = data_dir().join("photo.glb");
     std::fs::write(&photo, bytes).unwrap();
     receive(&mut ui, &photo);
-    ui.get_by_label_contains("JPEG resimler alınmadı");
+    ui.get_by_label_contains("resimler okunamad\u{131}");
     shot(&mut ui, "import_note");
     assert_eq!(object_count(&ui), 2);
 

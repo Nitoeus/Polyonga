@@ -1,4 +1,4 @@
-use crate::actions;
+use crate::actions::{self, Action};
 use crate::dialogs::{self, Next};
 use crate::draw2d;
 use crate::editor::Editor;
@@ -13,6 +13,7 @@ use crate::system::Clipboard;
 use crate::thumbnails::Thumbnails;
 use crate::updater::Updater;
 use crate::viewport::Viewport;
+use crate::widgets::{end_names, has_typed_name};
 use eframe::egui::{self, ViewportCommand};
 use eframe::egui_wgpu::RenderState;
 use polyonga_ai::live::LiveServer;
@@ -96,7 +97,13 @@ impl eframe::App for App {
             theme.apply(ctx);
         }
         let wants_to_close = ctx.input(|i| i.viewport().close_requested());
-        if wants_to_close && self.editor.exit.is_none() {
+        if wants_to_close && self.editor.exit.is_none() && has_typed_name(ctx) {
+            // The name has to reach the project before anybody asks whether that is saved.
+            end_names(ctx, true);
+            self.editor.act(Action::Quit);
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        } else if wants_to_close && self.editor.exit.is_none() {
             let shared = self.shared.clone();
             let mut session = shared.lock();
             self.editor.leave(&mut session, Next::Quit);
@@ -118,20 +125,30 @@ impl eframe::App for App {
         {
             let mut session = shared.lock();
             let session = &mut *session;
-            // Everything between pressing and releasing the mouse is one undo step.
-            session.set_gesture(ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused());
+            // Everything between pressing and releasing the mouse is one undo step, with what
+            // moves in the last moment.
+            if ctx.input(|i| i.pointer.primary_pressed()) {
+                session.set_gesture(false);
+            }
+            let is_held = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
+            session.set_gesture(is_held || ctx.text_edit_focused());
             self.editor.receive_baked(session);
             self.editor.sync_modes(session);
+            self.editor.sync_morph(session);
             if self.editor.sync_clip(session, ctx.input(|i| i.time)) {
                 ctx.request_repaint();
             }
             shortcuts::run(&ctx, &mut self.editor, session);
-            if self.editor.dialog.is_none() {
-                for file in ctx.input(|i| i.raw.dropped_files.clone()) {
-                    files::receive(&mut self.editor, session, file.path().to_owned());
-                }
+            let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+            let can_receive = self.editor.dialog.is_none() && !dropped.is_empty();
+            if can_receive {
+                end_names(&ctx, true);
             }
             let view = self.layout(ui, session);
+            end_names(&ctx, false);
+            for file in dropped.into_iter().filter(|_| can_receive) {
+                files::receive(&mut self.editor, session, file.path().to_owned());
+            }
             draw2d::show(&ctx, &mut self.editor, session);
             dialogs::show(&ctx, &mut self.editor, session, self.viewport.renderer(), &mut self.updater);
             Updater::take_restart(&mut self.editor, session);

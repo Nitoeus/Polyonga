@@ -293,11 +293,23 @@ impl Icon {
             | Icon::Sharp
             | Icon::Loop
             | Icon::LoopCut
+            | Icon::Slide
             | Icon::Knife
+            | Icon::MeasuredCut
+            | Icon::Hole(_)
             | Icon::Connect
             | Icon::Merge
             | Icon::Subdivide
             | Icon::Flip => self.mesh_lines(),
+            Icon::Grow
+            | Icon::Shrink
+            | Icon::Linked
+            | Icon::Alone
+            | Icon::Reference
+            | Icon::Scatter
+            | Icon::Along
+            | Icon::Smile
+            | Icon::Repeat => self.choice_lines(),
             Icon::Shape => &[CUBE, &[(0.16, 0.3), (0.5, 0.48), (0.84, 0.3)], &[(0.5, 0.48), (0.5, 0.9)]],
         }
     }

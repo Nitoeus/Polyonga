@@ -65,6 +65,7 @@ impl Shot {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         renderer.render_image([self.size; 2], &frame)

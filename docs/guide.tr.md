@@ -33,12 +33,27 @@ Görünüm menüsündeki **Kontroller**, fareyi ve bütün tuşları gösterir.
 | F | Seçime odaklan |
 | 1, 3, 7 | Önden, sağdan ve üstten görünüm |
 | 5 | Perspektifi aç veya kapat |
-| Oklar, Page Up, Page Down | Bir ızgara adımı taşı |
+| Oklar, Page Up, Page Down | Seçimi bir ızgara adımı taşı; seçim yokken görünümü kaydır |
+| Sağ tuş + W A S D, Q E | Sahnede gez, alçal ve yüksel; Shift hızlandırır |
+| C | Ölçülü kes |
+| H | Delik aç |
+| G | Kenar düzenlerken kenar kaydır |
+| S | Yalnız seçimi göster, sonra yeniden her şeyi |
+| Y | Yüzeye kopya serp |
+| P | Kopyaları çizgi boyunca diz |
+| . , U | Düzenlerken seçimi büyüt, küçült veya bütün parçayı seç |
+| [ ve ] (Türkçe klavyede Ğ ve Ü) | Fırçayı küçült, büyüt |
 | Tab | Nokta, kenar ve yüzeyleri düzenle |
 | Ctrl + C, X, V, D | Kopyala, kes, yapıştır, çoğalt |
+| Ctrl + Shift + D | Bağlı kopya |
+| Ctrl + R | Son kopyayı tekrarla |
+| Ctrl + Shift + C, V | Görünümü kopyala, yapıştır |
+| Sürüklerken sayı | Tam miktar |
 | Ctrl + G, Ctrl + Shift + G | Grupla, grubu dağıt |
 | Delete | Sil |
 | Esc | Bulunulan moddan çık veya seçimi bırak |
+
+Görünümde **sağ tık**, farenin altındaki şeye uygun bir menü açar: nesne, nokta, kenar, yüzey veya boş yer. Sağ tuşla sürüklemek görünümü yine döndürür.
 
 Üst çubuktaki **Ara**; şekilleri, değiştiricileri, parçaları, paletleri ve komutları Türkçe ya da İngilizce adıyla ve benzer sözcüklerle bulur. Oklarla seçin, Enter ile çalıştırın. Henüz çalışamayan bir komutun yanında neyin eksik olduğu yazar.
 
@@ -48,6 +63,8 @@ Soldan bir parçaya veya şekle, sonra koymak istediğiniz yere tıklayın. Nesn
 
 Nesneyi sürükleyerek zeminde kaydırın ya da aracın oklarını, halkalarını ve tutamaklarını çekin. Hareketler ızgaraya yapışır; bunu bir anlığına kapatmak için Ctrl'yi basılı tutun.
 
+Tam miktar için **sürüklerken sayı yazın**: 1,25 nesneyi 1,25 m taşır, 45 onu 45° döndürür, 2 iki katına çıkarır. Sayı sürüklediğiniz yöne doğru sayılır, eksi tersine çevirir. Enter veya düğmeyi bırakmak sonucu korur, Esc her şeyi geri koyar. Noktalarda ve bir araçtan sonra çıkan okta da çalışır.
+
 **Mıknatıs düğmesinin** yanındaki menüden adımın boyunu ve başka nelere yapışılacağını seçin: **nokta**, **kenar** ve **yüzey**. Sürüklerken farenin altındaki hedefi turuncu bir halka gösterir. Köşesine yakın tutulan nesne o köşesiyle, diğer durumda altının ortasıyla hedefe oturur; yüzeyde ise üstünde durur.
 
 Tek tık bütün grubu, çift tık içindeki nesneyi seçer. Shift + tık ve kutu çizmek birden çok nesne seçer.
@@ -56,11 +73,49 @@ Birden çok şey seçiliyken sağdaki panelde **Hizala** çıkar. Seçilenleri b
 
 Paneldeki **Boyut** gerçek ölçüyü metre olarak gösterir; değiştirmek için yenisini yazın. **Ölç aracı (M)** tıkladığınız iki yer arasındaki mesafeyi, üçüncü tıktan sonra da açıyı gösterir. Esc temizler. Ölçüler projeye kaydedilmez.
 
+**Yalnız bunu göster (S)**, rahat çalışmanız için seçim dışındaki her şeyi gizler. Yeniden S veya görünümün üstündeki çubuk hepsini geri getirir. Proje değişmez.
+
+### Referans resim
+
+Görünüm menüsündeki **Referans resim**, modelin arkasında bir çizim veya fotoğraf gösterir; önden, yandan ve üstten birer tane. Seçim yokken pencereye resim sürüklemek de aynısını yapar.
+
+- Yüksekliğini metre olarak yazın, görünümde sürükleyip yerine koyun ve kilitleyin. Üzerinden çizerken **Saydamlık** ve **Modelin önünde** işe yarar.
+- PNG ve JPEG dosyaları olur. Resimler projeye kaydedilir ama hiç dışa aktarılmaz.
+
+### Bağlı kopya
+
+**Bağlı kopya (Ctrl + Shift + D)**, aslıyla birlikte değişen bir kopya yapar: evin bir penceresini düzenleyin, bütün pencereler değişsin.
+
+- Yeri, yönü, boyutu ve renkleri kendine aittir. Yüzeyler değişirse yenileri, düzenlediğiniz kopyanın renklerini alır.
+- Paneldeki **Hepsini seç** bütün kopyaları bulur, **Bağı kopar** birini diğerlerinden ayırır.
+- İskeletli modellerin bağlı kopyası olamaz.
+
+### Sıra ve merdiven
+
+**Kopyayı tekrarla (Ctrl + R)**, son kopyayla aynı adımda bir kopya daha yapar: basamağı Ctrl + D ile çoğaltın, kopyayı yerine taşıyın, sonraki her basamak için Ctrl + R'ye basın. Dönüş ve boyut da tekrarlanır; döndürülmüş bir kopya böylece bir daire çizer.
+
+### Çizgi boyunca dizme
+
+**Çizgi boyunca diz (P)**; çit, yol, ray veya lamba gibi seçtiğiniz şeylerin kopyalarını bir çizgiye dizer. Çizginin geçeceği yerlere tek tek tıklayın; kopyalar ikinci tıklamada görünür.
+
+- **Aralık**, parçalar birbirine değecek gibi başlar. Büyütürseniz arada boşluk kalır.
+- **Yola dönsün** ve **Köşeler yumuşak dönsün**, parçaların çizgiyi nasıl izleyeceğini belirler. R her parçayı 90° çevirir.
+- Backspace son tıklamayı, Ctrl + Z ise çizgide veya ayarlarında yapılan son değişikliği geri alır; Ctrl + Y onu geri getirir. **Uygula**, Enter veya Esc kopyaları bırakır, **Vazgeç** kaldırır.
+- Kopyalar bağlıdır ve tek grupta durur. Paneldeki **Çizgiyi düzenle** (veya sıra seçiliyken P) yolu her zaman değiştirir: noktayı sürükleyin, aradaki küçük noktayı sürükleyerek yenisini ekleyin, noktanın üstünde Delete ile silin. Tek tek taşıdığınız kopyalar o zaman çizgiye geri döner.
+
+### Serpme
+
+**Yüzeye serp (Y)**, ağaç veya taş gibi seçtiğiniz şeylerin kopyalarını tıkladığınız yüzeye dağıtır. Adedi, boyut farkını, rastgele dönmeyi ve eğime göre yatmayı panelden seçin; **Yeniden dağıt** yerlerini karıştırır. **Uygula** veya Esc kopyaları bırakır, **Vazgeç** kaldırır. Kopyalar bağlıdır, tek grupta durur ve her seferinde tek bir yanı kaplar.
+
 ## Şekiller
+
+**3B yazı**, sözcükleri gerçek derinlikle yazar. Yazı, yazı tipi, yükseklik ve derinlik; renklendirdikten ve değiştirici ekledikten sonra bile değiştirilebilir. Listede Windows'un kalın yazı tipleri vardır; **Dosyadan…** herhangi bir `.ttf` veya `.otf` açar. En çok 200 harf ve birden çok satır yazılabilir. Harfler projede saklanır, yazı tipi yüklü olmasa da aynı görünür. Harf çiftleri birbirine yaklaştırılmaz.
 
 Her şekil, silindirin kenar sayısı gibi ayarlarını korur. **Şekil çiz** bir çizim alanı açar: tıklayarak nokta ekleyin, sürükleyerek taşıyın, sağ tıkla silin. Çizginize sonra hacim verilir ya da bir eksen etrafında döndürülür.
 
 **Görünüm** şekli düz ya da yumuşak gösterir. Yumuşak şekiller fazladan üçgen olmadan yuvarlak görünür; altındaki açıdan daha keskin kenarlar keskin kalır. Resimler, GLB ve OBJ bu görünümü korur; STL'de yoktur. Yuvarlak kutu yumuşak, diğer her şey düz başlar.
+
+**Görünümü kopyala (Ctrl + Shift + C)** bir şeklin renklerini ve kenar ayarını hatırlar, **Görünümü yapıştır (Ctrl + Shift + V)** bunları seçili bütün şekillere verir. Sağ tık menüsü değiştiricileri de yapıştırabilir; bunlar şeklin kendi değiştiricilerinin yerine geçer. Resimler ve boyama kopyalanmaz.
 
 **Değiştiriciler** şeklin ayarlarını bozmadan onu değiştirir ve yukarıdan aşağıya çalışır:
 
@@ -78,23 +133,36 @@ Her şekil, silindirin kenar sayısı gibi ayarlarını korur. **Şekil çiz** b
 
 **Şekilleri birleştirmek** için önce değişecek olanı, sonra diğerlerini seçin; sağdan birleştirmeyi, kesip çıkarmayı ya da yalnızca kesişimi seçin. Diğerleri sahne listesinde ilkinin altına geçer ve değiştirilmeye devam edebilir. **Geçiş** sıfırdan büyükse şekiller o uzunluk boyunca birbirine akar; keskin kenarlar biraz yuvarlanır ve şekillerin kapalı olması gerekir.
 
+### Kapı ve pencere
+
+**Delik aç (H)** tıkladığınız yüzeyde kapı, pencere, yuvarlak veya kemerli delik açar. Tıklamadan önce ölçüsü ve duvarın kenarlarına uzaklığı görünür; kırmızıysa sığmıyordur. Shift birden fazla açar, Ctrl yapışmadan yerleştirir, Esc vazgeçer.
+
+- **Yerden yüksekliği sabit** delikleri aynı yükseklikte tutar; kapalıyken fareyi izlerler.
+- **Oyuk**, yazdığınız derinlikte bir niş açar.
+- Delik, sahne listesinde duvarın altında bir nesnedir: taşıyın, boyutunu değiştirin veya silip duvarı kapatın.
+- Açık kenarlı şekillerde delik bozuk çıkabilir; panel bunu önceden söyler.
+- Yalnızca delik açılır. Hazır kapı ve pencereler parçaların arasındadır.
+
 ## Serbest düzenleme
 
 Tab, şeklin noktalarını, kenarlarını ve yüzeylerini düzenlemeye açar. Değiştiriciler ve kesip çıkarılan şekiller, yaptığınız değişikliğin üstünde çalışmaya devam eder. **Şekle geri dön** şeklin ayarlarını geri getirir ve düzenlemeleri siler; **Hepsini uygula** değiştiricilerin sonucunu modele işler.
 
-1, 2 ve 3 ile nokta, kenar veya yüzey seçin. Sağdaki panel ona uygun araçları gösterir. Bir araçtan sonra miktarı değiştirmek için görünümdeki topu çekin ya da araçların altına yazın; kenar yumuşatırken topun üstünde fare tekerleği yuvarlaklığı değiştirir.
+1, 2 ve 3 ile nokta, kenar veya yüzey seçin. Sağdaki panel ona uygun araçları resmi, tek cümlelik açıklaması ve tuşuyla gösterir; kalanlar **Diğer araçlar** altındadır. Bir araçtan sonra miktarı değiştirmek için görünümdeki oku çekin ya da araçların üstüne yazın; kenar yumuşatırken okun üstünde fare tekerleği yuvarlaklığı değiştirir. W, seçimi taşıyan okları geri getirir.
 
 | Araç | |
 |---|---|
 | Çıkart (X), içe al (I) | Yüzeyleri dışarı çeker veya küçültür; tek tek ya da birlikte. Açık kenarlar da çıkartılabilir |
 | Kenar yumuşat (V) | Kenarları veya yüzeylerin çevresini yuvarlar; noktalarda köşeyi keser |
 | Halka kes | Bir kenardan başlayıp çepeçevre keser |
+| Kenar kaydır (G) | Seçili kenarları yanlarındaki yüzeylerin üstünde tek okla veya yüzdeyle kaydırır. İki yanındaki yüzeyler dört köşeli olmalıdır |
+| Ölçülü kes (C) | Metre olarak verilen mesafeden düz keser: yönü, nereden ölçüleceğini ve kesim sayısını seçin. Modele tıklamak da kesimi yerleştirir, **Eşit böl** parçaları eşitler. Enter keser, Esc vazgeçer |
 | Bıçak (K) | Yüzeyin bir yanından öbür yanına tıklayın; istediğiniz kadar yüzeyden geçebilir. Enter keser, Delete son noktayı geri alır, Esc vazgeçer. Yalnızca gördüğünüz yüzeyler kesilir |
 | Bağla (J) | Bir yüzeyi iki noktası arasından böler |
 | Köprüle | İki açık kenar dizisini birleştirir veya iki yüzey arasında tünel açar |
 | Deliği kapat | Seçili kenarlardaki delikleri, seçim yoksa hepsini kapatır |
 | Keskin yap | İşaretli kenarlar yumuşak nesnelerde ve GLB'de keskin kalır. İkinci tık işareti kaldırır |
 | Halkayı seç (L) | Seçili kenarın devamındaki kenarları ekler |
+| Büyüt (.), küçült (,), bütün parça (U) | Seçimi adım adım değiştirir veya bağlı olan her şeyi seçer. **Aynı renk, yön** ve **boyut** benzer yüzeyleri bulur |
 | Yumuşak seçim (O) | Yakındaki noktalar da, uzaklaştıkça daha az, birlikte hareket eder |
 | Simetri X, Y, Z | Bıçak dışındaki her değişikliği kesikli çizginin öbür yanında da yapar. Kırmızı noktaların karşılığı yoktur, onlar olduğu gibi kalır |
 | Yarıyı öbür yana kopyala | İki yanı yeniden eşitler. Seçimin olduğu yarı kalır |
@@ -115,13 +183,33 @@ Panelin altındaki **Heykel** düğmesi nesneyi fırçalarla şekillendirmeyi a�
 
 Halka fırçanın boyutunu gösterir, simetri onu öbür yanda da uygular. Fırçalar yalnızca noktaları oynatır, yenisini eklemez; bu yüzden az yüzeyli bir şekilde önce **Yüzeyi eşit böl** gerekir. Kapalı bir şekli seçilen boydaki yüzeylerle kaplar; keskin kenarlar biraz yuvarlanır.
 
+## Şekil anahtarları
+
+Şekil anahtarları (blend shape), aynı şeklin başka biçimleridir: gülümseme, kapalı göz veya ezik bir kutu gibi. Sağdaki panelin sonlarında durur.
+
+1. **Şekil anahtarı ekle** düğmesine basın. Noktalar hemen düzenlenebilir; üstteki çubuk hangi biçimi değiştirdiğinizi gösterir.
+2. Noktaları taşıyın veya fırçaları kullanın. Yalnız bu biçim değişir, normal şekil olduğu gibi kalır.
+3. **Biçim tamam** düğmesine basın. Biçimin kaydırıcısı onu artık karıştırır; birkaç biçim üst üste eklenir.
+
+- Kalem biçimi yeniden düzenler. Adında `smileLeft` gibi bir yan varsa simetri düğmesi aynı biçimi öbür yan için yapar.
+- Kesme gibi yüzeyleri değiştiren işlemler bütün biçimlerde korunur.
+- **Animasyon** alanında her biçimin, bulunulan karedeki değerini ayarlayan bir kaydırıcısı vardır. İskelet yoksa **Şekil anahtarlarını canlandır** bir klip başlatır.
+- Bir modelin, biçimleri aynı adı taşıyan parçaları birlikte hareket eder.
+- GLB ve FBX dosyaları biçimleri içerir; oyun motorları onları blend shape veya morph target olarak gösterir.
+
 ## Model kontrolü
 
 Sağdaki panel, seçili modelde delik, ters yüzey, alansız yüzey veya ikiden çok yüzeyli kenar olup olmadığını söyler. Oyun motorları ve 3D yazıcılar bunlarla sorun yaşar. **Göster** onları görünümde işaretler, **Düzelt** ise fazla yüzeyli kenarlar dışında hepsini onarır. Sorun şeklin ayarlarından veya değiştiricilerinden geliyorsa şekil o zaman serbest modele dönüşür.
 
 ## Renkler
 
-Renk alanında bütün renkler ve hazır paletler solda, seçili rengin ayarları sağdadır. Araçları boya ve renk almadır. Renkler model kurarken de kullanılabilir:
+Renk alanında bütün renkler ve hazır paletler soldadır. Sağda modeli renklendirmenin üç yolu durur:
+
+- **Parçayı renklendir**: tıkladığınız parça tek renk olur. Seçili rengin ayarları altındadır.
+- **Fırçayla boya**: modelin üstüne elle çizersiniz, bkz. [Boyama](#boyama).
+- **Resim kapla**: yüzeye PNG veya JPEG dosyası koyarsınız, bkz. [UV ve doku](#uv-ve-doku).
+
+Renkler model kurarken de kullanılabilir:
 
 Görünümün altındaki renkler projeye aittir. Sığmayacak kadar çoksa bir ok kalanları gösterir. Bir renge tıklamak seçimi boyar; grupta önce boyanacak parçaya çift tıklayın. Boya aracında tıklamak veya sürüklemek farenin altındakini boyar, Alt + tık renk alır. Kalem, bir rengi kullanıldığı her yerde değiştirir; metal, pürüz ve parlama da renge dahildir. Palet düğmesi bütün standart renkleri birden değiştirir.
 
@@ -131,17 +219,17 @@ Görünümün üstündeki veya Görünüm menüsündeki **Gündüz, Stüdyo, Gü
 
 ### UV ve doku
 
-Bir resmin yüzeyde nereye geleceği bilinmelidir. Polyonga bunu kendisi hesaplar: bir veya daha çok şekil seçin, sağda **UV ve doku** sayfasını açıp **Otomatik aç**'a basın. Düz açılmış yüzey modelin yanında görünür; görünümün üstündeki **Model** onu gizler.
+Bir resmin yüzeyde nereye geleceği bilinmelidir. Polyonga bunu kendisi hesaplar: bir veya daha çok şekil seçin, sağda **Resim kapla**'ya tıklayıp bir PNG veya JPEG seçin. **Otomatik aç**, düz açılmış yüzeyi modelin yanında gösterir; görünümün üstündeki **Model** ve **Model + UV** onu gizler ve gösterir.
 
 - Yeşil parçalar biçimini korur, kırmızılar gerilmiştir. Daha küçük **Kesme açısı °** daha çok parça ve daha az gerilme verir. Parçalar çakışmaz; tek istisna, kendi kendini kesen bir yüzeydir.
-- **Dama** yüzeyin ne kadar düzgün olduğunu gösterir. **PNG seç…** üzerine resim koyar; `.png` dosyasını pencereye sürüklemek de aynısını yapar. Resmin bir kenarı en çok 4096 piksel olabilir.
+- **Dama** yüzeyin ne kadar düzgün olduğunu gösterir. **Resim seç…** üzerine resim koyar; dosyayı pencereye sürüklemek de aynısını yapar. Resmin bir kenarı en çok 4096 piksel olabilir.
 - **Tekrar** resmi döşer. Resmin saydam yerlerinde şeklin rengi görünür.
 - UV, şekli ve değiştiricilerini izler. Belli bir açılım için çizilmiş resim, şekil çok değişince kayar.
 - Parçalar henüz elle taşınamaz.
 
 ### Boyama
 
-Bir şekil seçip **UV ve doku** sayfasında **Modeli boya**'ya basın. Gerekirse yüzey kendiliğinden açılır ve şekle 1024 × 1024 piksellik bir resim verilir. Her fırça darbesi tek bir geri alma adımıdır.
+Renk alanında **Fırçayla boya**'ya, birden çok parça varsa sonra boyayacağınız parçaya tıklayın. Gerekirse yüzey kendiliğinden açılır ve şekle 1024 × 1024 piksellik bir resim verilir. Her fırça darbesi tek bir geri alma adımıdır.
 
 | Araç | |
 |---|---|
@@ -150,14 +238,15 @@ Bir şekil seçip **UV ve doku** sayfasında **Modeli boya**'ya basın. Gerekirs
 | Yumuşat | Boyayı bulanıklaştırır |
 | Sil | Şeklin kendi rengini geri getirir |
 
-- Alt, farenin altındaki rengi alır; paletten bir renge tıklamak onu seçer. Sağ tuş görünümü döndürür, simetri darbeleri öbür yanda da uygular.
+- Panel, fırça darbesinin nasıl görüneceğini gösterir. Boyutu `[` ve `]` tuşları da değiştirir; Türkçe klavyede bunlar Ğ ve Ü'dür.
+- Son kullandığınız renkler yeniden sunulur. Alt, farenin altındaki rengi alır; paletten bir renge tıklamak onu seçer. Sağ tuş görünümü döndürür, simetri darbeleri öbür yanda da uygular.
 - Kendi seçtiğiniz resmin önce kopyası alınır, aslı değişmez.
 - Noktalar oynayınca, örneğin heykel yaparken, boya yerinde kalır. Şeklin yüzeyleri değişirse boya en yakın yerlere taşınır ve Polyonga bunu bildirir. O değişikliği geri almak boyayı aynen geri getirir. Büyük değişiklikler boyayı bulaştırabilir.
 - Boyalı projeler eski sürümlerde açılmaz.
 
 ### Pişirme
 
-**UV ve doku** sayfasındaki **Tek dokuya pişir…**, seçimden bütün renkleri, dokuları ve boyayı tek resimde toplayan yeni bir nesne yapar. Oyun motorları için uygundur. Asıl nesneler yalnızca gizlenir, tek bir geri alma her şeyi geri getirir.
+**Resim kapla** altındaki **Tek dokuya pişir…**, seçimden bütün renkleri, dokuları ve boyayı tek resimde toplayan yeni bir nesne yapar. Oyun motorları için uygundur. Asıl nesneler yalnızca gizlenir, tek bir geri alma her şeyi geri getirir.
 
 - **Resim boyutu**: 512, 1024 veya 2048 piksel. Panel bir metreye yaklaşık kaç piksel düştüğünü gösterir; daha ince resim için tek seferde daha az nesne pişirin.
 - **Köşe gölgesi (AO)**, birbirine yakın yüzeyleri koyulaştırır. *Güç* koyuluğu, *Mesafe* gölgenin ne kadar uzağa ulaştığını belirler.
@@ -241,32 +330,35 @@ Bir şey seçip Düzen menüsünden **Parça olarak kaydet**'e tıklayın. Parç
 ## Dosyalar
 
 - **Projelerin** uzantısı `.polyonga`'dır. Kendi paketleriniz dışında her şeyi içerir. Projeler JSON metnidir; resim içerenler, aynı metni taşıyan ikili dosyalardır.
-- **Model ekle**, bir `.glb` veya `.obj` dosyasının ya da başka bir projenin nesnelerini açık projeye koyar. Sınır 200.000 yüzeydir. OBJ renkleri yanındaki `.mtl` dosyasından gelir; dokuları alınmaz.
-- **Dosyaları pencereye sürükleyerek** proje açın, model veya paket ekleyin ya da seçime `.png` resmi koyun.
+- **Model ekle**, bir `.glb`, `.fbx` veya `.obj` dosyasının ya da başka bir projenin nesnelerini açık projeye koyar. Sınır 200.000 yüzeydir. OBJ renkleri yanındaki `.mtl` dosyasından gelir; dokuları alınmaz.
+- **Dosyaları pencereye sürükleyerek** proje açın, model veya paket ekleyin ya da seçime `.png` veya `.jpg` resmi koyun.
+- Referans resim, bağlı kopya, 3B yazı, çizgiye dizilmiş kopya veya şekil anahtarı içeren projeler eski sürümlerde açılmaz.
 - **Kopyala ve yapıştır** iki pencere arasında da çalışır.
 
 | Dışa aktarma | |
 |---|---|
 | GLB | Unity, Unreal Engine, Godot ve Blender için en iyisi; renk, metal, parlama, opaklık, UV, doku, iskelet ve klipler dahil |
+| FBX | Unity, Unreal Engine, Maya, 3ds Max ve Blender için; GLB ile aynı şeyleri taşır, resimler dosyanın içindedir. Pürüz ve metal yalnızca yaklaşıktır |
 | OBJ | Eski programlar için; renkler yanındaki `.mtl` dosyasındadır, doku yoktur |
 | STL | 3D baskı için, renksiz. Polyonga'daki bir metre 1000 mm'dir; baskı programında küçültün |
 | Resim veya sprite | Saydam arka planlı PNG; 1, 4, 8 veya 16 yön yan yana |
 | Döner tabla | Dönen modelin saniyede 24 resimli hareketli PNG'si. Tarayıcılar oynatır; bazı programlar yalnız ilk resmi gösterir |
 
-### GLB dosyası ekleme
+### GLB ve FBX dosyası ekleme
 
-Şekiller, gruplar, renkler, yerleşimiyle birlikte PNG dokular, iskelet, ağırlıklar ve klipler gelir. Alınmayanları bir mesaj söyler.
+Şekiller, gruplar, renkler, yerleşimiyle birlikte PNG ve JPEG dokular, iskelet, ağırlıklar ve klipler gelir. Alınmayanları bir mesaj söyler.
 
-- **JPEG dokular** alınmaz. Resmi PNG olarak kaydedip nesneye koyun; doğru yere oturur.
-- Kabartma, metal ve ışıma resimleri, noktalara verilen renkler, biçim değişimleri (shape key) ve iskeleti olmayan hareketler alınmaz.
+- Kabartma, metal ve ışıma resimleri, noktalara verilen renkler ve iskeleti olmayan hareketler alınmaz.
+- Şekil anahtarları kliplerdeki hareketleriyle birlikte gelir.
 - Birden çok resmi olan nesne, her resim için ayrı bir nesne olur.
-- Düz olan dört köşeli yüzeyler geri gelir; geri kalan her şey üçgen kalır.
+- GLB dosyalarında düz olan dört köşeli yüzeyler geri gelir; geri kalan her şey üçgen kalır. FBX dosyalarında bütün yüzeyler olduğu gibi gelir.
 - Keskin köşeleri dahil her yeri yumuşak olan nesneler biraz farklı görünebilir.
 - Kliplerde çok anahtar olur, çünkü başka programların kemikleri her karede ölçülür.
 - Sıkıştırılmış dosyalar (Draco, meshopt) ve parçaları ayrı duran `.gltf` dosyaları okunamaz. Bunları tek ve sade bir `.glb` olarak kaydedin.
-- **FBX** dosyaları okunamaz. Blender'da açıp glTF Binary (`.glb`) olarak dışa aktarın.
+- **FBX** dosyası ikili (binary) ve 2013 veya daha yeni sürüm olmalıdır. Metin olarak yazılmış olanlar okunamaz; ikili olarak yeniden kaydedin. Resimler dosyanın içinde veya yanında durabilir. FBX'te pürüz ve metalin belli bir yeri yoktur, bu yüzden yalnızca yaklaşık gelir.
+- Klip katmanları tek bir harekette birleştirilir.
 
-### GLB penceresi
+### GLB ve FBX penceresi
 
 Üstte programı seçin. Unity, Unreal ve Godot kendi hazır ayarlarıyla gelir; altındaki her şeyi değiştirebilirsiniz. Önizleme, dosyaya girecek her şeyi gösterir.
 
@@ -281,8 +373,10 @@ Bir şey seçip Düzen menüsünden **Parça olarak kaydet**'e tıklayın. Parç
 | Çarpışma | Görünmez, basit şekiller: kutu veya modeli saran kabuk. Kabuk çukurları ve kapı boşluklarını kapatır; bu yüzden birleşik modelde her parçaya ayrı şekil daha iyidir. İskeletli modellere eklenmez, oyunlar onları kapsülle hareket ettirir |
 
 - **Unity** GLB için glTFast paketini ister. Çarpışma şekillerini kendisi tanımaz: adında `collision` geçen nesnelere **Mesh Collider** ekleyin. Uzak modelleri bir **LOD Group** içine koyun. glTFast bütün klipleri tekrarlar; zıplama gibi bir kez oynayacak klipleri kopyalayıp kopyada **Loop Time**'ı kapatın.
-- **Unreal** çarpışma şekillerini `UCX_` ve `UBX_` adlarından tanır (5.4 ve sonrası).
-- **Godot** çarpışma şekillerini `-convcolonly` adlarından tanır, `-loop` ile biten klipleri tekrarlar ve uzak modelleri kendisi üretir.
+- **Unity FBX için** paket istemez. İçe aktarma ayarlarındaki **Extract Textures** resimleri dosyadan çıkarır.
+- **Unreal** çarpışma şekillerini `UCX_` ve `UBX_` adlarından tanır (GLB için 5.4 ve sonrası).
+- **Godot** çarpışma şekillerini `-convcolonly` adlarından tanır, `-loop` ile biten klipleri tekrarlar ve uzak modelleri kendisi üretir. FBX'i 4.3 sürümünden beri açar.
+- **Blender**, yeni okuyucusuyla FBX dosyalarındaki saydam renkleri dolu gösterir; GLB bunları korur.
 
 Kaydedilmemiş iş her 45 saniyede bir kurtarma dosyasına kopyalanır; kendi dosyanıza dokunulmaz. Program çökerse sonraki açılışta en yeni kopya ile yaklaşık 5 ve 15 dakika önceki kopyalar önerilir. Geri gelen proje kendi dosyasını hatırlar.
 

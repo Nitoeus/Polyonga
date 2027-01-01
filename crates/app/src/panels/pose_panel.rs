@@ -4,7 +4,7 @@ use super::rig_panel::command;
 use crate::actions::{Action, RigAction, free_name};
 use crate::editor::Editor;
 use crate::icons::Icon;
-use crate::widgets::{card, small_icon_button, text_field, title, wide_button};
+use crate::widgets::{caption, card, small_icon_button, text_field, title, wide_button};
 use eframe::egui::{Align, Button, Layout, RichText, Ui, vec2};
 use polyonga_core::{Rig, Session};
 
@@ -15,6 +15,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, rig: &Rig) {
     ed.rigging.pose.take_if(|name| !is_known(name));
     card(ui, &theme, |ui| {
         ui.label(title(i18n.t("rig.poses")));
+        caption(ui, i18n.t("tip.rig.poses"));
         for (i, pose) in rig.poses().iter().enumerate() {
             let is_current = ed.rigging.pose.as_ref() == Some(&pose.name);
             ui.horizontal(|ui| {

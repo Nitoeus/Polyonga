@@ -4,8 +4,10 @@
 mod pictures;
 
 use crate::document::Document;
+use crate::morph::Morphs;
 use crate::object::{Object, ObjectId};
 use crate::palette::Palette;
+use crate::reference::Reference;
 use crate::{container, log, scratch::ScratchFile};
 use glam::Vec3;
 use pictures::{Head, Past};
@@ -176,6 +178,7 @@ struct Difference {
     /// Meshes where only points moved, as every brush stroke does.
     moved: Vec<Moved>,
     images: Vec<Head>,
+    references: Vec<Reference>,
 }
 
 /// Earlier places of some points of a mesh.
@@ -232,6 +235,7 @@ impl Difference {
             changed: whole,
             moved,
             images: pictures.iter().map(Past::head).collect(),
+            references: old.references.clone(),
         }
     }
 
@@ -246,7 +250,8 @@ impl Difference {
             changed.or_else(|| next.get(id)).cloned().ok_or_else(|| format!("object {} is missing", id.0))
         };
         let objects = self.order.iter().map(|&id| find(id)).collect::<Result<_, _>>()?;
-        Ok(Document { name: self.name, palette: self.palette, objects, next_id: self.next_id, images })
+        let (palette, references) = (self.palette, self.references);
+        Ok(Document { name: self.name, palette, objects, next_id: self.next_id, images, references })
     }
 }
 
@@ -265,6 +270,12 @@ fn changed<'a>(old: &'a Document, next: &'a Document) -> impl Iterator<Item = &'
 
 fn own_size(old: &Document, next: &Document) -> usize {
     let weights = |object: &Arc<Object>| object.weights.as_ref().map_or(0, |w| w.size());
+    let morphs = |object: &Arc<Object>| {
+        let is_kept = |m: &&Arc<Morphs>| {
+            next.get(object.id).and_then(|o| o.morphs.as_ref()).is_some_and(|other| Arc::ptr_eq(m, other))
+        };
+        object.morphs.as_ref().filter(|m| !is_kept(m)).map_or(0, |m| m.size())
+    };
     let is_kept = |id: ObjectId, mesh: &SharedMesh| {
         next.get(id).is_some_and(|o| matches!(&o.shape, Some(Shape::Mesh(other)) if other.is_same(mesh)))
     };
@@ -276,5 +287,5 @@ fn own_size(old: &Document, next: &Document) -> usize {
         _ => 512,
     };
     let clips = |object: &Arc<Object>| object.rig.as_ref().map_or(0, |rig| rig.clips().iter().map(|c| c.size()).sum());
-    changed(old, next).map(|o| size(o) + weights(o) + clips(o)).sum::<usize>() + old.objects.len() * 8
+    changed(old, next).map(|o| size(o) + weights(o) + morphs(o) + clips(o)).sum::<usize>() + old.objects.len() * 8
 }

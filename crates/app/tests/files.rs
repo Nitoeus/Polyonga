@@ -133,6 +133,27 @@ fn exports_for_game_engines() {
 }
 
 #[test]
+fn exports_the_same_as_fbx() {
+    let mut ui = open();
+    add(&mut ui, "one");
+    click(&mut ui, "Export");
+    click(&mut ui, "FBX for Unity, Unreal and Maya…");
+    ui.get_by_label("FBX file");
+    click(&mut ui, "Unity");
+    ui.get_by_label_contains("Extract Textures");
+    click(&mut ui, "LOD1");
+    shot(&mut ui, "export_fbx");
+    let dialog = ui.state_mut().editor.dialog.take();
+    let Some(Dialog::Model(dialog)) = dialog else { panic!("the window is open") };
+    let path = data_dir().join("game.fbx");
+    files::save_model(&mut ui.state_mut().editor, dialog.package().unwrap(), &path).unwrap();
+    for name in ["game.fbx", "game_LOD1.fbx"] {
+        let file = std::fs::read(data_dir().join(name)).unwrap();
+        assert!(file.starts_with(b"Kaydara FBX Binary"), "{name}");
+    }
+}
+
+#[test]
 fn renders_sprites() {
     let mut ui = open();
     let shared = ui.state().shared.clone();

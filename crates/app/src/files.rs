@@ -6,11 +6,13 @@ use crate::dialogs::{Dialog, Next};
 use crate::editor::{Editor, LeftTab, Tool};
 use crate::panels::name;
 use crate::recovery::Recovery;
+use crate::reference::seen_side;
 use crate::workspace::Workspace;
 use polyonga_ai::SharedSession;
+use polyonga_core::geometry::Shape;
 use polyonga_core::image::Image;
 use polyonga_core::paths::write_atomic;
-use polyonga_core::{ObjectId, Session, project};
+use polyonga_core::{ObjectId, Session, Side, project};
 use polyonga_export::{Format, Imported, Options, Package};
 use rfd::FileDialog;
 use std::path::{Path, PathBuf};
@@ -22,16 +24,23 @@ pub enum FileTask {
     /// Continues with something else after saving.
     Save(Option<Next>),
     SaveAs(Option<Next>),
-    /// OBJ or STL. GLB files are prepared in their own window.
+    /// OBJ or STL. GLB and FBX files are prepared in their own window.
     Export(Format, Option<Vec<ObjectId>>),
-    SaveModel(Box<Package>),
+    SaveModel(Format, Box<Package>),
     SavePicture(Vec<u8>),
     /// Without a path the user is asked for a file.
     ImportKit(Option<PathBuf>),
     ImportModel(Option<PathBuf>),
     /// Picture for the selected shapes.
     Texture(Option<PathBuf>),
+    /// Font for a written text.
+    Font(ObjectId),
+    /// Picture to model after.
+    Reference(Side, Option<PathBuf>),
 }
+
+/// Endings of pictures that can be opened.
+const PICTURES: [&str; 3] = ["png", "jpg", "jpeg"];
 
 pub fn run(ed: &mut Editor, shared: &SharedSession, task: FileTask) {
     let result = perform(ed, shared, task);
@@ -66,22 +75,16 @@ fn perform(ed: &mut Editor, shared: &SharedSession, task: FileTask) -> Result<()
             }
         }
         FileTask::Export(format, ids) => {
-            let extension = format.extension();
-            let name = format!("{}.{extension}", base_name(ed, shared));
-            let dialog = FileDialog::new().add_filter(extension.to_uppercase(), &[extension]).set_file_name(name);
-            let Some(path) = dialog.save_file() else { return Ok(()) };
-            let path = with_extension(path, extension);
+            let Some(path) = ask_export(ed, shared, format) else { return Ok(()) };
             let doc = shared.lock().doc().clone();
             polyonga_export::export(&doc, ids.as_deref(), &path, Options::default())?;
             done(ed, "file.exported", &path);
             Ok(())
         }
-        FileTask::SaveModel(package) => {
-            let name = format!("{}.glb", base_name(ed, shared));
-            let dialog = FileDialog::new().add_filter("GLB", &["glb"]).set_file_name(name);
-            let Some(path) = dialog.save_file() else { return Ok(()) };
-            save_model(ed, &package, &with_extension(path, "glb"))
-        }
+        FileTask::SaveModel(format, package) => match ask_export(ed, shared, format) {
+            Some(path) => save_model(ed, &package, &path),
+            None => Ok(()),
+        },
         FileTask::SavePicture(png) => {
             let name = format!("{}.png", base_name(ed, shared));
             let dialog = FileDialog::new().add_filter("PNG", &["png"]).set_file_name(name);
@@ -107,19 +110,47 @@ fn perform(ed: &mut Editor, shared: &SharedSession, task: FileTask) -> Result<()
             import_model(ed, shared, &path)
         }
         FileTask::Texture(path) => {
-            let ask = || FileDialog::new().add_filter("PNG", &["png"]).pick_file();
-            let Some(path) = path.or_else(ask) else { return Ok(()) };
-            let image = Image::load(&path)?;
-            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            let Some((path, name, image)) = load_picture(path)? else { return Ok(()) };
             put_picture(ed, &mut shared.lock(), &name, image)?;
             done(ed, "file.imported", &path);
             Ok(())
         }
+        FileTask::Font(id) => {
+            let dialog = FileDialog::new().add_filter("TTF, OTF, TTC", &["ttf", "otf", "ttc"]);
+            let Some(path) = dialog.pick_file() else { return Ok(()) };
+            shared.lock().edit(|doc| {
+                if let Some(Shape::Text(text)) = &mut doc.get_mut(id)?.shape {
+                    text.font = path.to_string_lossy().into_owned();
+                }
+                Ok(())
+            })
+        }
+        FileTask::Reference(side, path) => {
+            let Some((_, name, image)) = load_picture(path)? else { return Ok(()) };
+            crate::reference::put(ed, &mut shared.lock(), side, &name, image)
+        }
     }
+}
+
+/// Reads a picture with its name. Without a path the user is asked for a file.
+fn load_picture(path: Option<PathBuf>) -> Result<Option<(PathBuf, String, Image)>, String> {
+    let ask = || FileDialog::new().add_filter("PNG, JPEG", &PICTURES).pick_file();
+    let Some(path) = path.or_else(ask) else { return Ok(None) };
+    let image = Image::load(&path)?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    Ok(Some((path, name, image)))
 }
 
 fn base_name(ed: &Editor, shared: &SharedSession) -> String {
     name(ed, &shared.lock())
+}
+
+/// Asks where a model should be written.
+fn ask_export(ed: &Editor, shared: &SharedSession, format: Format) -> Option<PathBuf> {
+    let extension = format.extension();
+    let name = format!("{}.{extension}", base_name(ed, shared));
+    let dialog = FileDialog::new().add_filter(extension.to_uppercase(), &[extension]).set_file_name(name);
+    Some(with_extension(dialog.save_file()?, extension))
 }
 
 fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
@@ -176,9 +207,17 @@ pub fn receive(ed: &mut Editor, session: &mut Session, path: PathBuf) {
         project::EXTENSION | project::OLD_EXTENSION => ed.leave(session, Next::Open(Some(path))),
         "json" => ed.files.push(FileTask::ImportKit(Some(path))),
         kind if polyonga_export::MODELS.contains(&kind) => ed.files.push(FileTask::ImportModel(Some(path))),
-        "png" => ed.files.push(FileTask::Texture(Some(path))),
+        // Without a shape to put it on, it is a picture to model after.
+        kind if PICTURES.contains(&kind) => {
+            let is_reference = session.selection.is_empty() && ed.workspace == Workspace::Model;
+            let side = seen_side(&ed.camera).unwrap_or_default();
+            let task = if is_reference { FileTask::Reference(side, Some(path)) } else { FileTask::Texture(Some(path)) };
+            ed.files.push(task);
+        }
         _ => {
-            ed.report::<()>(Err("Polyonga opens projects, part kits, .glb and .obj models and .png pictures".into()));
+            ed.report::<()>(Err(
+                "Polyonga opens projects, part kits, .glb, .fbx and .obj models and .png and .jpg pictures".into(),
+            ));
         }
     }
 }
@@ -196,7 +235,7 @@ pub fn open(ed: &mut Editor, shared: &SharedSession, path: &Path) -> Result<(), 
     if !matches!(ed.dialog, Some(Dialog::Recover(_))) {
         ed.report(Recovery::discard());
     }
-    ed.reset_modes();
+    ed.enter_project(&session);
     ed.frame(&session);
     Ok(())
 }

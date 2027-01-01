@@ -27,6 +27,18 @@ pub fn tag(painter: &Painter, center: Pos2, text: &str, theme: &Theme) {
     painter.galley(area.min, galley, theme.text);
 }
 
+/// How far something was moved, next to where it is now.
+pub fn moved(painter: &Painter, view: &View, from: Vec3, to: Vec3, has_text: bool, theme: &Theme) {
+    let length = from.distance(to);
+    let (Some(a), Some(b)) = (view.project(from), view.project(to)) else { return };
+    if length > 5e-4 {
+        painter.line_segment([a, b], Stroke::new(1.5, theme.weak));
+        if has_text {
+            tag(painter, b + eframe::egui::vec2(0.0, 26.0), &format!("{length:.2} m"), theme);
+        }
+    }
+}
+
 /// Draws the measurement, with a line to the place that the next click would add.
 pub fn paint(painter: &Painter, view: &View, points: &[Vec3], next: Option<Vec3>, theme: &Theme) {
     let next = next.filter(|_| (1..MAX_POINTS).contains(&points.len()));

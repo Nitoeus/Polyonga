@@ -1,9 +1,11 @@
 use super::section::heading;
 use super::{
-    arrange, check as check_panel, clip_panel, colors, mesh_panel, modifiers, paint_panel, rig_panel, sculpt_panel,
-    shape_params, slot_colors, texture_panel, tools::light_choice,
+    along_panel, arrange, check as check_panel, clip_panel, color_page, hole_panel, link_panel, look_row, mesh_panel,
+    modifiers, morph_panel, paint_panel, reference_panel, rig_panel, scatter_panel, sculpt_panel, shape_params,
+    slot_colors, tool_cards::command_card, tools::light_choice,
 };
-use crate::actions::Action;
+use crate::actions::{Action, LookAction};
+use crate::commands::Command;
 use crate::editor::Editor;
 use crate::icons::Icon;
 use crate::theme::bold;
@@ -27,7 +29,7 @@ pub fn width(ed: &Editor, window: f32) -> f32 {
 
 /// Editing points, sculpting and the like need their tools, so those are always shown.
 pub fn is_shown(ed: &Editor) -> bool {
-    let is_editing = ed.mesh_edit.is_some() || ed.sculpt.is_some() || ed.painting.is_some();
+    let is_editing = ed.mesh_edit.is_some() || ed.sculpt.is_some() || ed.painting.is_some() || ed.is_placing();
     ed.settings.inspector || is_editing || ed.workspace.has_bones()
 }
 
@@ -57,16 +59,22 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
         } else if ed.workspace == Workspace::Animate {
             clip_panel::show(ui, ed, session);
         } else if ed.painting.is_some() {
-            paint_panel::show(ui, ed);
+            paint_panel::show(ui, ed, session);
         } else if ed.workspace == Workspace::Color {
-            color_pages(ui, ed, session);
+            color_page::show(ui, ed, session);
+        } else if ed.hole.is_some() {
+            hole_panel::show(ui, ed);
+        } else if ed.scatter.is_some() {
+            scatter_panel::show(ui, ed, session);
+        } else if ed.along.is_some() {
+            along_panel::show(ui, ed, session);
         } else if ed.sculpt.is_some() {
             sculpt_panel::show(ui, ed);
         } else if ed.mesh_edit.is_some() {
             mesh_panel::show(ui, ed, session);
         } else {
             match session.selection[..] {
-                [] => nothing(ui, ed),
+                [] => nothing(ui, ed, session),
                 [id] => single(ui, ed, session, id),
                 _ => several(ui, ed, session),
             }
@@ -74,24 +82,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     });
 }
 
-fn color_pages(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
-    let (i18n, theme) = (ed.i18n(), ed.theme());
-    let mut is_uv = ed.uv.is_open;
-    header(ui, ed, false, |ui| {
-        let pages = [(false, i18n.t("palette.selected")), (true, i18n.t("uv.title"))];
-        tabs(ui, &theme, &mut is_uv, &pages);
-    });
-    if is_uv != ed.uv.is_open {
-        ed.open_uv(is_uv);
-    }
-    if is_uv {
-        texture_panel::show(ui, ed, session);
-    } else {
-        colors::selected(ui, ed, session);
-    }
-}
-
-fn nothing(ui: &mut Ui, ed: &mut Editor) {
+fn nothing(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     header(ui, ed, false, |ui| {
         ui.label(RichText::new(i18n.t("prop.title")).font(bold(15.0)));
@@ -102,10 +93,11 @@ fn nothing(ui: &mut Ui, ed: &mut Editor) {
         ui.label(title(i18n.t("light.title")));
         light_choice(ui, i18n, &mut ed.settings.light, (ui.available_width() - 4.0).max(60.0));
     });
+    reference_panel::show(ui, ed, session);
 }
 
 /// Name or summary of the selection, with buttons for it and the one that hides the panel.
-fn header(ui: &mut Ui, ed: &mut Editor, has_selection: bool, add: impl FnOnce(&mut Ui)) {
+pub(super) fn header(ui: &mut Ui, ed: &mut Editor, has_selection: bool, add: impl FnOnce(&mut Ui)) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -152,6 +144,29 @@ fn single(ui: &mut Ui, ed: &mut Editor, session: &mut Session, id: ObjectId) {
     if before.source.is_some() && wide_button(ui, i18n.t("action.back_to_shape")).clicked() {
         ed.act(Action::BackToShape);
     }
+    if crate::along::selected_row(session).is_some() {
+        card(ui, &theme, |ui| command_card(ui, ed, session, "action.edit_row", "action.edit_row"));
+    }
+    link_panel::show(ui, ed, session);
+    // The words of a text are what most people want to change.
+    let is_text = matches!(object.shape, Some(Shape::Text(_)));
+    if is_text {
+        shape_card(ui, ed, &mut object, kind);
+    }
+
+    if before.shape.is_some() {
+        card(ui, &theme, |ui| {
+            if heading(ui, ed, "prop.do") {
+                command_card(ui, ed, session, "action.edit_mesh", "action.edit_points");
+                command_card(ui, ed, session, "action.hole", "action.hole");
+                command_card(ui, ed, session, "mesh.measured_cut", "mesh.measured_cut");
+                command_card(ui, ed, session, "action.sculpt", "action.sculpt");
+                copies(ui, ed, session);
+            }
+        });
+    } else {
+        card(ui, &theme, |ui| copies(ui, ed, session));
+    }
 
     let current = ed.size(session, id);
     let mut size = current;
@@ -165,19 +180,16 @@ fn single(ui: &mut Ui, ed: &mut Editor, session: &mut Session, id: ObjectId) {
         vector(ui, i18n.t("prop.size"), &mut size, 0.01, 0.0..=10_000.0);
     });
 
-    if let Some(shape) = &mut object.shape {
+    if object.shape.is_some() {
+        if !is_text {
+            shape_card(ui, ed, &mut object, kind);
+        }
         card(ui, &theme, |ui| {
-            if has_settings {
-                let corner = ui.max_rect().right_top() + vec2(0.0, 12.0);
-                ui.painter().text(corner, Align2::RIGHT_CENTER, kind, FontId::proportional(12.0), theme.weak);
-                if heading(ui, ed, "prop.shape") {
-                    shape_params::show(ui, ed, id, shape);
-                }
-            }
-            look(ui, ed, &mut object.smooth);
+            slot_colors::show(ui, ed, session, &mut object);
+            look_row::show(ui, ed, session);
         });
-        card(ui, &theme, |ui| slot_colors::show(ui, ed, session, &mut object));
         card(ui, &theme, |ui| modifiers::show(ui, ed, session, &mut object));
+        morphs(ui, ed, session, &mut object);
     }
     card(ui, &theme, |ui| advanced(ui, ed, &mut object));
     if object.shape.is_some() {
@@ -197,20 +209,49 @@ fn single(ui: &mut Ui, ed: &mut Editor, session: &mut Session, id: ObjectId) {
         });
         ed.report(result);
     }
-    let keys: &[&str] = if before.is_group() {
-        &["action.ungroup", "action.make_part"]
-    } else {
-        &["action.edit_points", "action.sculpt", "action.make_part"]
-    };
+    let keys: &[&str] = if before.is_group() { &["action.ungroup", "action.make_part"] } else { &["action.make_part"] };
     let texts: Vec<_> = keys.iter().map(|k| i18n.t(k)).collect();
     if let Some(i) = button_row(ui, &texts) {
         ed.act(match keys[i] {
             "action.ungroup" => Action::Ungroup,
-            "action.edit_points" => Action::ToggleMeshEdit,
-            "action.sculpt" => Action::ToggleSculpt,
             _ => Action::SavePart,
         });
     }
+}
+
+/// The shape keys change the project themselves, apart from the other settings.
+fn morphs(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Object) {
+    let id = object.id;
+    let before = session.revision();
+    morph_panel::show(ui, ed, session, id);
+    if let Some(new) = session.doc().get(id).filter(|_| session.revision() != before) {
+        object.morphs.clone_from(&new.morphs);
+        // A new name also goes into the clips.
+        object.rig.clone_from(&new.rig);
+    }
+}
+
+/// Tools that make many copies.
+fn copies(ui: &mut Ui, ed: &mut Editor, session: &Session) {
+    for id in ["action.scatter", "action.along"] {
+        command_card(ui, ed, session, id, id);
+    }
+}
+
+/// Settings of the shape and how its edges look. `kind` is its name.
+fn shape_card(ui: &mut Ui, ed: &mut Editor, object: &mut Object, kind: &str) {
+    let theme = ed.theme();
+    let Some(shape) = &mut object.shape else { return };
+    card(ui, &theme, |ui| {
+        if !matches!(shape, Shape::Mesh(_)) {
+            let corner = ui.max_rect().right_top() + vec2(0.0, 12.0);
+            ui.painter().text(corner, Align2::RIGHT_CENTER, kind, FontId::proportional(12.0), theme.weak);
+            if heading(ui, ed, "prop.shape") {
+                shape_params::show(ui, ed, object.id, shape);
+            }
+        }
+        look(ui, ed, &mut object.smooth);
+    });
 }
 
 /// What only a few models need.
@@ -255,6 +296,7 @@ fn several(ui: &mut Ui, ed: &mut Editor, session: &Session) {
     header(ui, ed, true, |ui| {
         ui.label(RichText::new(format!("{count} {}", i18n.t("prop.selected"))).font(bold(15.0)));
     });
+    link_panel::show(ui, ed, session);
     let doc = session.doc();
     let only_shapes = session.selection.iter().all(|&id| doc.get(id).is_some_and(|o| !o.is_group()));
     if only_shapes {
@@ -263,11 +305,15 @@ fn several(ui: &mut Ui, ed: &mut Editor, session: &Session) {
             let first = doc.get(session.selection[0]).map_or("", |o| o.name.as_str());
             ui.label(RichText::new(format!("{} {first}", i18n.t("boolean.target"))).small().weak());
             for op in [BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect] {
-                if wide_button(ui, i18n.sub("boolean", op.kind())).clicked() {
-                    ed.act(Action::Boolean(op));
-                }
+                let id = format!("boolean.{}", op.kind());
+                command_card(ui, ed, session, &id, &id);
             }
         });
+    }
+    card(ui, &theme, |ui| copies(ui, ed, session));
+    let can_paste = Command::get("look.paste").needs.missing(ed, session).is_none();
+    if can_paste && wide_button(ui, i18n.t("look.paste")).clicked() {
+        ed.act(Action::CopyLook(LookAction::Paste));
     }
     arrange::show(ui, ed, session);
     if wide_button(ui, i18n.t("action.group")).clicked() {

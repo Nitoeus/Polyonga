@@ -111,7 +111,7 @@ fn a_clip_in_a_mirror_is_the_other_side() {
     let (mut session, id) = person(1.0, Template::Person);
     let mut rig = Rig::clone(&all(&mut session, id));
     let clip = rig.clip("walk").unwrap().clone();
-    rig.mirror_clip("walk").unwrap();
+    rig.mirror_clip("walk", &[]).unwrap();
     let mirrored = rig.clip("walk").unwrap().clone();
     assert_ne!(clip, mirrored);
     for frame in [0.0, 5.5, 20.0] {
@@ -123,7 +123,7 @@ fn a_clip_in_a_mirror_is_the_other_side() {
         }
     }
     // Twice is the same again, and other settings stay.
-    rig.mirror_clip("walk").unwrap();
+    rig.mirror_clip("walk", &[]).unwrap();
     let back = rig.clip("walk").unwrap();
     assert_eq!((back.length, back.keys().count()), (clip.length, clip.keys().count()));
     for track in clip.tracks() {

@@ -1,5 +1,6 @@
 //! Pictures made of pixels, and PNG files.
 
+use crate::jpeg;
 use std::io::{Cursor, Write};
 use std::path::Path;
 
@@ -76,9 +77,50 @@ impl Image {
         Ok(out)
     }
 
-    /// Reads a PNG file.
+    /// Reads a PNG or JPEG file. Large photos become smaller.
     pub fn load(path: &Path) -> Result<Self, String> {
-        Self::from_png(&std::fs::read(path).map_err(|e| format!("could not read the picture: {e}"))?)
+        let bytes = std::fs::read(path).map_err(|e| format!("could not read the picture: {e}"))?;
+        if jpeg::is_jpeg(&bytes) {
+            return Ok(jpeg::read(&bytes, true)?.within(MAX_SIDE));
+        }
+        Self::from_png(&bytes)
+    }
+
+    /// The same for a picture inside of a model, which is used the way it is stored.
+    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
+        if jpeg::is_jpeg(bytes) { Ok(jpeg::read(bytes, false)?.within(MAX_SIDE)) } else { Self::from_png(bytes) }
+    }
+
+    /// A smaller picture when one side is longer than most pixels.
+    pub fn within(self, most: u32) -> Self {
+        let longest = self.width.max(self.height);
+        if longest <= most {
+            return self;
+        }
+        let from = self.size();
+        let size = from.map(|side| (side * most as usize / longest as usize).max(1));
+        let span = |i: usize, axis: usize| {
+            let start = i * from[axis] / size[axis];
+            start..((i + 1) * from[axis] / size[axis]).max(start + 1)
+        };
+        let pixels = self.pixels();
+        let mut out = Vec::with_capacity(size[0] * size[1]);
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                // Clear pixels have no say in the color.
+                let (mut sum, mut alpha, mut count) = ([0u64; 3], 0u64, 0u64);
+                for row in span(y, 1) {
+                    for pixel in &pixels[row * from[0]..][span(x, 0)] {
+                        let weight = u64::from(pixel[3]);
+                        (0..3).for_each(|c| sum[c] += u64::from(pixel[c]) * weight);
+                        (alpha, count) = (alpha + weight, count + 1);
+                    }
+                }
+                let [r, g, b] = sum.map(|c| (c / alpha.max(1)) as u8);
+                out.push([r, g, b, (alpha / count) as u8]);
+            }
+        }
+        Self::from_pixels(size, &out)
     }
 
     pub fn from_png(bytes: &[u8]) -> Result<Self, String> {

@@ -1,5 +1,6 @@
 //! What the 3D view shows of the project.
 
+use crate::alone::Hidden;
 use crate::editor::Editor;
 use crate::rigging::RigMode;
 use glam::Vec3;
@@ -12,8 +13,11 @@ pub(crate) struct SceneState {
     revision: u64,
     /// Skeletons whose models are shown without a pose.
     resting: Vec<ObjectId>,
+    /// Objects that are shown without their shape keys, because their points are changed.
+    bare: Vec<ObjectId>,
     /// Skeleton in the pose of a clip.
     animated: Option<(ObjectId, Arc<Rig>)>,
+    alone: Option<Hidden>,
 }
 
 /// The selected part of the scene, which many things ask for in every picture.
@@ -30,7 +34,12 @@ impl PartialEq for SceneState {
             (Some((id, a)), Some((other, b))) => id == other && Arc::ptr_eq(a, b),
             (a, b) => a.is_none() && b.is_none(),
         };
-        is_same_pose && self.revision == other.revision && self.resting == other.resting
+        let is_same_part = match (&self.alone, &other.alone) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        let is_same_form = self.resting == other.resting && self.bare == other.bare;
+        is_same_pose && is_same_part && is_same_form && self.revision == other.revision
     }
 }
 
@@ -48,11 +57,21 @@ impl Editor {
     /// Visible shapes, evaluated again only after something changed.
     pub fn scene(&mut self, session: &Session) -> &[Instance] {
         let animated = self.keep_shown_rig(session);
-        let state = SceneState { revision: session.revision(), resting: self.resting_rigs(session), animated };
+        let state = SceneState {
+            revision: session.revision(),
+            resting: self.resting_rigs(session),
+            bare: self.edited_objects(session),
+            animated,
+            alone: self.alone.clone(),
+        };
         if self.scene_state.as_ref() != Some(&state) {
             // Old poses can only be used again when nobody holds them.
             self.selected = None;
-            self.scene = self.evaluator.scene_with(session.doc(), |root| state.stance(root));
+            self.scene =
+                self.evaluator.scene_of(session.doc(), |root| state.stance(root), |id| state.bare.contains(&id));
+            if let Some(hidden) = &self.alone {
+                self.scene.retain(|i| !hidden.contains(&i.id));
+            }
             self.scene_state = Some(state);
             self.scene_count += 1;
             self.tell_carried();
@@ -66,17 +85,23 @@ impl Editor {
         self.scene_count
     }
 
-    /// Skeletons whose model is shown without its pose, because something is changed there
-    /// that belongs to the rest.
-    fn resting_rigs(&self, session: &Session) -> Vec<ObjectId> {
-        let doc = session.doc();
+    /// Objects whose points, surface or shape key is changed right now.
+    fn edited_objects(&self, session: &Session) -> Vec<ObjectId> {
         let edited = [
             self.mesh_edit.as_ref().map(|e| e.id),
             self.sculpt.as_ref().map(|s| s.id),
             self.painting.as_ref().map(|p| p.id),
+            crate::morphing::edited(session),
         ];
+        edited.into_iter().flatten().collect()
+    }
+
+    /// Skeletons whose model is shown without its pose, because something is changed there
+    /// that belongs to the rest.
+    fn resting_rigs(&self, session: &Session) -> Vec<ObjectId> {
+        let doc = session.doc();
         let holder = |id: ObjectId| doc.rig_of(id).map(|r| r.0);
-        let mut out: Vec<ObjectId> = edited.into_iter().flatten().filter_map(holder).collect();
+        let mut out: Vec<ObjectId> = self.edited_objects(session).into_iter().filter_map(holder).collect();
         if !self.workspace.has_bones() {
             // Arrows and numbers of a part would not fit to a place that its bones moved it to.
             let inside = |&id: &ObjectId| holder(id).filter(|&root| root != id);

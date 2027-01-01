@@ -30,6 +30,8 @@ pub fn decimate(mesh: &Mesh, ratio: f32, keep_colors: bool) -> Mesh {
 pub struct Reduced {
     pub mesh: Mesh,
     pub kinds: Vec<u32>,
+    /// The vertex that every old one is a part of now, or [`u32::MAX`].
+    pub into: Vec<u32>,
 }
 
 /// Reduces a mesh in several steps, from the largest ratio to the smallest. Faces of
@@ -233,23 +235,37 @@ impl Work {
         }
     }
 
-    fn finish(&self, source: &Mesh) -> Reduced {
-        let last = |mut v: u32| {
-            while self.into[v as usize] != v {
-                v = self.into[v as usize];
+    /// The vertex that is left of every one.
+    fn last(&self) -> Vec<u32> {
+        let mut into = self.into.clone();
+        for v in 0..into.len() {
+            let mut end = v;
+            while into[end] as usize != end {
+                // Shorter ways for the next ones.
+                into[end] = into[into[end] as usize];
+                end = into[end] as usize;
             }
-            v
-        };
+            into[v] = end as u32;
+        }
+        into
+    }
+
+    fn finish(&self, source: &Mesh) -> Reduced {
+        let last = self.last();
         let mut out = Mesh { positions: self.positions.iter().map(|p| p.as_vec3()).collect(), ..Mesh::default() };
         out.faces.extend(self.triangles.iter().flatten().map(|t| Face::new(*t, 0)));
         let left = self.triangles.iter().zip(&self.kinds);
         let kinds = left.filter_map(|(t, &kind)| t.map(|_| kind)).collect();
         if !source.sharp.is_empty() {
             let known = unique_edges(&out);
-            let kept = source.sharp.iter().map(|&(a, b)| edge_key(last(a), last(b)));
+            let kept = source.sharp.iter().map(|&(a, b)| edge_key(last[a as usize], last[b as usize]));
             out.sharp = kept.filter(|e| known.binary_search(e).is_ok()).collect();
         }
         out.drop_unused();
-        Reduced { mesh: out, kinds }
+        let mut places = vec![u32::MAX; last.len()];
+        for (old, new) in self.triangles.iter().flatten().zip(&out.faces) {
+            old.iter().zip(&new.verts).for_each(|(&old, &new)| places[old as usize] = new);
+        }
+        Reduced { mesh: out, kinds, into: last.iter().map(|&v| places[v as usize]).collect() }
     }
 }

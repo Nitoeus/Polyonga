@@ -3,7 +3,7 @@
 use super::rows::{ROW, Row};
 use crate::editor::Editor;
 use eframe::egui::{CursorIcon, PointerButton, Pos2, Rect, Response, Ui};
-use polyonga_core::{Clip, KeyId, Session};
+use polyonga_core::{BoneId, Clip, KeyId, Session};
 use std::sync::Arc;
 
 pub enum Drag {
@@ -76,7 +76,9 @@ pub fn update(
             ed.animating.keys = keys;
         }
         None if response.clicked() => {
-            let bone = row_at(pos).and_then(|r| r.bone);
+            let rig = ed.rig_target(session).map(|(_, rig)| rig);
+            let is_bone = |id: &BoneId| rig.as_ref().is_some_and(|rig| rig.get(*id).is_some());
+            let bone = row_at(pos).and_then(|r| r.bone).filter(is_bone);
             match keys_at(pos) {
                 Some((frame, keys)) => {
                     select(&mut ed.animating.keys, &keys, adds);

@@ -4,6 +4,7 @@ use super::file::{File, Result, damaged};
 use super::format::Sampler;
 use super::tree::Pose;
 use glam::{Quat, Vec3, Vec4};
+use std::ops::{Add, Mul};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -20,30 +21,83 @@ enum Way {
     Curve,
 }
 
-pub struct Movement {
-    kind: Kind,
+/// The moments of some keys, and how values go from one to the next.
+pub struct Line {
     way: Way,
     pub times: Vec<f32>,
-    values: Vec<Vec4>,
 }
 
-impl Movement {
-    pub fn read(file: &File, sampler: &Sampler, kind: Kind) -> Result<Self> {
+/// Where a moment is between the keys.
+enum Spot {
+    At(usize),
+    /// Key before it, part of the way to the next one and the seconds between them.
+    After(usize, f32, f32),
+}
+
+impl Line {
+    pub fn read(file: &File, sampler: &Sampler) -> Result<Self> {
         let times = file.numbers(sampler.input, &[("SCALAR", 1)])?;
-        let parts = if kind == Kind::Turn { ("VEC4", 4) } else { ("VEC3", 3) };
-        let numbers = file.numbers(sampler.output, &[parts])?;
         let way = match sampler.interpolation.as_str() {
             "STEP" => Way::Step,
             "CUBICSPLINE" => Way::Curve,
             _ => Way::Line,
         };
-        let one = |v: &[f32]| Vec4::new(v[0], v[1], v[2], v.get(3).copied().unwrap_or(0.0));
-        let values: Vec<Vec4> = numbers.chunks_exact(parts.1).map(one).collect();
-        let each = if way == Way::Curve { 3 } else { 1 };
-        if times.is_empty() || !times.is_sorted() || values.len() < times.len() * each {
+        if times.is_empty() || !times.is_sorted() {
             return Err(damaged("an animation is not complete"));
         }
-        Ok(Self { kind, way, times, values })
+        Ok(Self { way, times })
+    }
+
+    /// Number of values that belong to the keys.
+    pub fn size(&self) -> usize {
+        self.times.len() * if self.way == Way::Curve { 3 } else { 1 }
+    }
+
+    fn spot(&self, seconds: f32) -> Spot {
+        let next = self.times.partition_point(|&t| t <= seconds);
+        if next == 0 || next == self.times.len() || self.way == Way::Step {
+            return Spot::At(next.saturating_sub(1));
+        }
+        let length = self.times[next] - self.times[next - 1];
+        Spot::After(next - 1, (seconds - self.times[next - 1]) / length, length)
+    }
+
+    /// The value at a moment. `value` finds those that belong to the keys by their number.
+    pub fn at<T: Mul<f32, Output = T> + Add<Output = T>>(&self, seconds: f32, value: impl Fn(usize) -> T) -> T {
+        let is_curve = self.way == Way::Curve;
+        let key = |i: usize| value(if is_curve { i * 3 + 1 } else { i });
+        let (from, t, length) = match self.spot(seconds) {
+            Spot::At(i) => return key(i),
+            Spot::After(from, part, length) => (from, part, length),
+        };
+        let (a, b) = (key(from), key(from + 1));
+        if !is_curve {
+            return a * (1.0 - t) + b * t;
+        }
+        let (t2, t3) = (t * t, t * t * t);
+        let end = 3.0 * t2 - 2.0 * t3;
+        let speeds = value(from * 3 + 2) * ((t3 - 2.0 * t2 + t) * length) + value(from * 3 + 3) * ((t3 - t2) * length);
+        a * (1.0 - end) + b * end + speeds
+    }
+}
+
+pub struct Movement {
+    pub kind: Kind,
+    pub line: Line,
+    values: Vec<Vec4>,
+}
+
+impl Movement {
+    pub fn read(file: &File, sampler: &Sampler, kind: Kind) -> Result<Self> {
+        let line = Line::read(file, sampler)?;
+        let parts = if kind == Kind::Turn { ("VEC4", 4) } else { ("VEC3", 3) };
+        let numbers = file.numbers(sampler.output, &[parts])?;
+        let one = |v: &[f32]| Vec4::new(v[0], v[1], v[2], v.get(3).copied().unwrap_or(0.0));
+        let values: Vec<Vec4> = numbers.chunks_exact(parts.1).map(one).collect();
+        if values.len() < line.size() {
+            return Err(damaged("an animation is not complete"));
+        }
+        Ok(Self { kind, line, values })
     }
 
     /// Changes the place of a node to what it is at a moment.
@@ -52,41 +106,23 @@ impl Movement {
         match self.kind {
             Kind::Shift => pose.shift = value.truncate(),
             Kind::Size => pose.size = value.truncate(),
-            Kind::Turn => {
-                pose.turn = value.try_normalize().map_or(Quat::IDENTITY, Quat::from_vec4);
-            }
+            Kind::Turn => pose.turn = turn(value),
         }
     }
 
     fn at(&self, seconds: f32) -> Vec4 {
-        let next = self.times.partition_point(|&t| t <= seconds);
-        let key = |i: usize| if self.way == Way::Curve { self.values[i * 3 + 1] } else { self.values[i] };
-        if next == 0 {
-            return key(0);
+        if self.kind == Kind::Turn
+            && self.line.way == Way::Line
+            && let Spot::After(from, part, _) = self.line.spot(seconds)
+        {
+            return turn(self.values[from]).slerp(turn(self.values[from + 1]), part).into();
         }
-        if next == self.times.len() || self.way == Way::Step {
-            return key(next - 1);
-        }
-        let (from, to) = (next - 1, next);
-        let length = self.times[to] - self.times[from];
-        let part = (seconds - self.times[from]) / length;
-        let (a, b) = (key(from), key(to));
-        if self.way == Way::Curve {
-            let speeds = [self.values[from * 3 + 2] * length, self.values[to * 3] * length];
-            return hermite([a, b], speeds, part);
-        }
-        if self.kind == Kind::Turn {
-            let turn = |v: Vec4| v.try_normalize().map_or(Quat::IDENTITY, Quat::from_vec4);
-            return turn(a).slerp(turn(b), part).into();
-        }
-        a.lerp(b, part)
+        self.line.at(seconds, |i| self.values[i])
     }
 }
 
-fn hermite(values: [Vec4; 2], speeds: [Vec4; 2], t: f32) -> Vec4 {
-    let (t2, t3) = (t * t, t * t * t);
-    let end = 3.0 * t2 - 2.0 * t3;
-    values[0] * (1.0 - end) + values[1] * end + speeds[0] * (t3 - 2.0 * t2 + t) + speeds[1] * (t3 - t2)
+fn turn(value: Vec4) -> Quat {
+    value.try_normalize().map_or(Quat::IDENTITY, Quat::from_vec4)
 }
 
 /// How far two rotations and places are apart, where 1 cannot be seen yet.

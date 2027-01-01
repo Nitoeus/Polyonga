@@ -165,12 +165,13 @@ fn updates() -> Value {
         "smooth": range(0, 180),
         "modifiers": list(json!({ "type": "object" })),
         "visible": flag(),
+        "shape_values": about(json!({ "type": "object" }), "Values of shape keys, such as {\"smile\":0.5}; 0 is the rest, 1 the whole form."),
         "parent": json!({ "type": ["integer", "null"], "description": "null is the top level." }),
     });
     let list = json!({ "type": "array", "items": object(fields, &["id"]), "minItems": 1 });
     about(
         list,
-        "id with the fields to change: those of add_objects, size (real, in meters), visible, parent (null: top level).",
+        "id with the fields to change: those of add_objects, size (real, in meters), visible, parent (null: top level), linked (false: no longer), shape_values.",
     )
 }
 
@@ -196,7 +197,8 @@ pub fn definitions() -> Vec<ToolDef> {
             "add_part",
             "Adds a ready-made part, such as \"nature/tree\".",
             object(json!({ "part": text(), "position": vec3(), "rotation": vec3(), "scale": vec3() }), &["part"]),
-        ),
+        )
+        .more(&["rotation", "scale"]),
         ToolDef::edits(
             "update_objects",
             "Changes objects. New modifiers replace the old ones.",
@@ -209,8 +211,8 @@ pub fn definitions() -> Vec<ToolDef> {
         ),
         ToolDef::edits(
             "duplicate_objects",
-            "Copies objects; offset moves the copies.",
-            object(json!({ "ids": ids(), "offset": vec3() }), &["ids"]),
+            "Copies objects; offset moves the copies. Linked ones share shape, modifiers and children.",
+            object(json!({ "ids": ids(), "offset": vec3(), "linked": flag() }), &["ids"]),
         ),
         ToolDef::edits(
             "boolean",
@@ -226,7 +228,9 @@ pub fn definitions() -> Vec<ToolDef> {
                 &["target", "operand", "op"],
             ),
         )
-        .more(&["detail"]),
+        .more(&["blend", "detail"]),
+        super::opening::definition(),
+        super::scatter::definition(),
         ToolDef::edits(
             "group_objects",
             "Puts objects into a new group.",
@@ -240,6 +244,7 @@ pub fn definitions() -> Vec<ToolDef> {
     ];
     tools.extend(super::texture::definitions());
     tools.extend([
+        super::reference::definition(),
         super::paint::definition(),
         super::bake::definition(),
         super::rig::definition(),
@@ -269,7 +274,8 @@ pub fn definitions() -> Vec<ToolDef> {
                 }),
                 &[],
             ),
-        ),
+        )
+        .more(&["pitch", "light"]),
     ]);
     tools.extend(super::file_schema::definitions());
     tools

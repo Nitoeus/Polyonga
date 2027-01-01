@@ -17,12 +17,19 @@ struct Rest {
     painted: Option<Arc<HandWeights>>,
 }
 
+struct Pose {
+    rig: Arc<Rig>,
+    /// The mesh before the bones moved it.
+    mesh: Arc<Evaluated>,
+    shown: Arc<Evaluated>,
+}
+
 /// A mesh with its bones and its last pose.
 pub(crate) struct Bound {
     mesh: Arc<Evaluated>,
     rest: Rest,
     weights: Arc<Weights>,
-    pose: Option<(Arc<Rig>, Arc<Evaluated>)>,
+    pose: Option<Pose>,
     /// The poses before, which are written over while a clip plays.
     older: Vec<Arc<Evaluated>>,
 }
@@ -32,26 +39,27 @@ impl Evaluator {
     pub fn posed(&mut self, doc: &Document, id: ObjectId) -> Arc<Evaluated> {
         match doc.rig_of(id) {
             Some((root, rig)) => self.posed_as(doc, id, root, rig),
-            None => self.object(doc, id),
+            None => self.shown(doc, id, None),
         }
     }
 
     /// The same in the pose of another skeleton with the same bones.
     pub fn posed_as(&mut self, doc: &Document, id: ObjectId, root: ObjectId, rig: &Arc<Rig>) -> Arc<Evaluated> {
-        let mesh = self.object(doc, id);
+        let mesh = self.shown(doc, id, Some(rig));
         if mesh.mesh.positions.is_empty() || !rig.is_posed() {
             return mesh;
         }
         let Some(bound) = self.bind(doc, id, root, rig) else { return mesh };
-        if let Some((_, result)) = bound.pose.as_ref().filter(|(known, _)| Arc::ptr_eq(known, rig)) {
-            return result.clone();
+        let is_known = |p: &&Pose| Arc::ptr_eq(&p.rig, rig) && Arc::ptr_eq(&p.mesh, &mesh);
+        if let Some(pose) = bound.pose.as_ref().filter(is_known) {
+            return pose.shown.clone();
         }
         let unit = doc.rig_space(root).unit;
         let place = Affine3A::from_mat4(bound.rest.place);
         let back = place.inverse();
         let movements: Vec<_> = rig.movements(unit).into_iter().map(|m| back * m * place).collect();
         let (normals, weights) = (mesh.normals.as_ref(), &bound.weights);
-        bound.older.extend(bound.pose.take().map(|(_, shown)| shown));
+        bound.older.extend(bound.pose.take().map(|p| p.shown));
         let free = bound.older.iter_mut().position(|o| o.reuse().is_some());
         let result = match free.map(|i| bound.older.swap_remove(i)) {
             Some(mut result) => {
@@ -66,7 +74,7 @@ impl Evaluator {
             }
         };
         bound.older.truncate(2);
-        bound.pose = Some((rig.clone(), result.clone()));
+        bound.pose = Some(Pose { rig: rig.clone(), mesh, shown: result.clone() });
         result
     }
 

@@ -1,9 +1,11 @@
 //! Versions of a model with fewer triangles, for a look from far away.
 
-use crate::model::{Hold, Model, Part};
+use crate::model::{Hold, Key, Model, Part};
+use glam::Vec3;
 use polyonga_core::geometry::decimate::{Reduced, reduce};
-use polyonga_core::geometry::rig::carry;
-use polyonga_core::geometry::{Face, Mesh, Normals};
+use polyonga_core::geometry::follow::follow_merged;
+use polyonga_core::geometry::rig::carry_merged;
+use polyonga_core::geometry::{Face, Mesh, Normals, Shading};
 use polyonga_core::{Evaluated, ObjectId};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -22,7 +24,6 @@ pub fn levels(model: &Model, count: u32) -> Vec<Model> {
     let mut names: Vec<Kind> = Vec::new();
     let mut known: HashMap<Kind, u32> = HashMap::new();
     let mut cuts: HashSet<(u32, u32)> = HashSet::new();
-    let mut owners = Vec::new();
     for (i, part) in model.parts.values().enumerate() {
         let shape = &part.mesh;
         let base = all.positions.len() as u32;
@@ -39,7 +40,6 @@ pub fn levels(model: &Model, count: u32) -> Vec<Model> {
         let mut mesh = shape.mesh.clone();
         mesh.transform(part.world);
         all.append(&mesh);
-        owners.resize(all.positions.len(), i);
     }
     let ratios: Vec<f32> = (1..=count as i32).map(|i| 0.5_f32.powi(i)).collect();
     let steps = reduce(&all, &kinds, |edge| cuts.contains(&edge), &ratios);
@@ -67,21 +67,37 @@ fn divide(model: &Model, step: Reduced, names: &[Kind]) -> Model {
             meshes[owners[a as usize]].0.sharp.insert((x.min(y), x.max(y)));
         }
     }
+    // The points of all parts follow each other.
+    let place = |&v: &u32| places.get(v as usize).copied().flatten().unwrap_or(u32::MAX);
+    let mut into = step.into.iter().map(place);
     let one = |((&id, part), (mesh, kinds)): ((&ObjectId, &Part), (Mesh, Vec<Kind>))| {
-        (!mesh.faces.is_empty()).then(|| (id, simpler(part, mesh, &kinds)))
+        let into: Vec<u32> = into.by_ref().take(part.mesh.mesh.positions.len()).collect();
+        (!mesh.faces.is_empty()).then(|| (id, simpler(part, mesh, &kinds, &into)))
     };
     Model { parts: model.parts.iter().zip(meshes).filter_map(one).collect() }
 }
 
-/// The part with another mesh, which is still in the project instead of in the part.
-fn simpler(part: &Part, mut mesh: Mesh, kinds: &[Kind]) -> Part {
+/// The part with another mesh, which is still in the project instead of in the part. `into`
+/// tells which point of it every old one is a part of.
+fn simpler(part: &Part, mut mesh: Mesh, kinds: &[Kind], into: &[u32]) -> Part {
     mesh.transform(part.world.inverse());
     let old = &part.mesh;
     let normals = old.normals.as_ref().map(|n| Normals::smooth(&mesh, n.angle()));
     let uvs = old.uvs.as_ref().map(|u| u.carry(&old.mesh, &mesh, kinds.iter().map(|k| k.2).collect()));
-    let hold =
-        part.hold.as_ref().map(|h| Hold { root: h.root, weights: Arc::new(carry(&old.mesh, &h.weights, &mesh)) });
+    let hold = part.hold.as_ref().map(|h| {
+        let weights = carry_merged(&old.mesh, &h.weights, &mesh, into);
+        Hold { root: h.root, weights: Arc::new(weights) }
+    });
+    let lists: Vec<&[Vec3]> = part.keys.iter().map(|k| &k.moves[..]).collect();
+    let moved = if lists.is_empty() { Vec::new() } else { follow_merged(&old.mesh, &lists, &mesh, into) };
+    let shading = old.normals.as_ref().map(|n| Shading::new(&mesh, n.angle()));
     let mut out = Evaluated::finished(mesh, kinds.iter().map(|k| k.1).collect(), normals);
     out.uvs = uvs;
-    Part { mesh: Arc::new(out), hold, ..part.clone() }
+    let mesh = Arc::new(out);
+    let key = |(key, moves): (&Key, Vec<Vec3>)| {
+        let whole = Arc::new(mesh.moved(&moves, shading.as_ref()));
+        Key { moves, whole, ..key.clone() }
+    };
+    let keys = part.keys.iter().zip(moved).map(key).collect();
+    Part { mesh, keys, hold, ..part.clone() }
 }

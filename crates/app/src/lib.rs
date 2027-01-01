@@ -2,6 +2,8 @@
 
 pub mod actions;
 mod ai_access;
+pub mod alone;
+pub mod along;
 pub mod animating;
 pub mod app;
 pub mod baking;
@@ -19,12 +21,17 @@ mod layout;
 pub mod logo;
 pub mod mesh_edit;
 pub mod model_export;
+pub mod morphing;
+pub mod opening;
 pub mod painting;
 pub mod panels;
 pub mod picture;
 pub mod placing;
 pub mod recovery;
+pub mod reference;
+pub mod repeat;
 pub mod rigging;
+pub mod scatter;
 mod scene;
 pub mod sculpt;
 mod services;

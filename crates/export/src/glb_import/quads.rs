@@ -1,12 +1,15 @@
 //! Files only have triangles. Flat pairs of them that follow each other were one face with
 //! four corners in most programs, which is easier to edit and looks better when smooth.
 
+use super::morph::Form;
 use glam::{Vec2, Vec3};
 use polyonga_core::geometry::Mesh;
 use polyonga_core::geometry::triangulate::triangulate;
 
 /// Smallest difference in direction that keeps triangles apart, about a quarter of a degree.
 const FLAT: f32 = 0.99999;
+/// The same for what shape keys do, about two and a half degrees.
+const FOLD: f32 = 0.999;
 /// Corners that are nearly straight belong to larger shapes.
 const STRAIGHT: f32 = 0.02;
 
@@ -26,7 +29,7 @@ impl Corner {
 }
 
 /// `layout` and `normals` have three entries for every triangle and change with the mesh.
-pub fn join(mesh: &mut Mesh, layout: &mut Vec<Vec2>, normals: &mut Vec<Vec3>) {
+pub fn join(mesh: &mut Mesh, layout: &mut Vec<Vec2>, normals: &mut Vec<Vec3>, forms: &[Form]) {
     let corner = |i: usize| Corner { vertex: mesh.faces[i / 3].verts[i % 3], place: layout[i], normal: normals[i] };
     let triangles: Vec<[Corner; 3]> =
         (0..mesh.faces.len()).map(|f| [corner(f * 3), corner(f * 3 + 1), corner(f * 3 + 2)]).collect();
@@ -36,6 +39,7 @@ pub fn join(mesh: &mut Mesh, layout: &mut Vec<Vec2>, normals: &mut Vec<Vec3>) {
         let slot = mesh.faces[i].slot;
         let next = triangles.get(i + 1).filter(|_| mesh.faces[i + 1].slot == slot);
         let quad = next.and_then(|next| pair(mesh, triangles[i], *next));
+        let quad = quad.filter(|q| !forms.iter().any(|f| is_folded(mesh, &f.moves, q.map(|c| c.vertex))));
         i += if quad.is_some() { 2 } else { 1 };
         faces.push((quad.map_or_else(|| triangles[i - 1].to_vec(), |q| q.to_vec()), slot));
     }
@@ -47,6 +51,19 @@ pub fn join(mesh: &mut Mesh, layout: &mut Vec<Vec2>, normals: &mut Vec<Vec3>) {
         normals.extend(corners.iter().map(|c| c.normal));
         mesh.push_face(corners.iter().map(|c| c.vertex).collect::<Vec<_>>(), slot);
     }
+}
+
+/// Whether a shape key bends a face with four corners between the first and the third one.
+fn is_folded(mesh: &Mesh, moves: &[Vec3], verts: [u32; 4]) -> bool {
+    let ways = verts.map(|v| moves[v as usize]);
+    if ways.iter().all(|w| *w == ways[0]) {
+        return false;
+    }
+    let [a, b, c, d] = verts.map(|v| mesh.positions[v as usize] + moves[v as usize]);
+    let longest = [b - a, c - b, d - c, a - d, c - a].iter().map(|s| s.length_squared()).fold(0.0, f32::max);
+    let sides = [(b - a).cross(c - a), (c - a).cross(d - a)];
+    // Slivers look nowhere.
+    sides.iter().all(|s| s.length() > longest * 1e-3) && sides[0].normalize().dot(sides[1].normalize()) < FOLD
 }
 
 fn pair(mesh: &Mesh, one: [Corner; 3], other: [Corner; 3]) -> Option<[Corner; 4]> {

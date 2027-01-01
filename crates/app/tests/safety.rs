@@ -142,9 +142,9 @@ fn checks_and_repairs_the_selected_model() {
     add(&mut ui, "Fıçı", Shape::Mesh(mesh.into()));
     ui.get_by_label_contains("3 sorun");
     ui.get_by_label("1 delik, 2 ters yüzey");
-    click(&mut ui, "Göster");
+    reach(&mut ui, "Göster");
     shot(&mut ui, "phase1_check_problems");
-    click(&mut ui, "Düzelt");
+    reach(&mut ui, "Düzelt");
     ui.get_by_label(&format!("Sorun yok, {} üçgen, kapalı model", clean.triangles));
     shot(&mut ui, "phase1_check_clean");
     let shared = ui.state().shared.clone();
@@ -171,7 +171,7 @@ fn old_bevels_can_be_upgraded() {
         }
         ui.run();
         shot(&mut ui, &format!("phase1_bevel_{name}_before"));
-        click(&mut ui, "Yeni yöntemi kullan");
+        reach(&mut ui, "Yeni yöntemi kullan");
         assert!(ui.query_by_label("Yeni yöntemi kullan").is_none());
         shared
             .lock()

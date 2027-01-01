@@ -222,7 +222,9 @@ fn samples_for_other_programs() {
     both.set_texture(wall, Some(Texture::new(Pattern::Checker))).unwrap();
     for engine in Engine::ALL {
         let options = Options { levels: 3, ..Options::preset(engine) };
-        export(&both, None, &dir.join(format!("game_{}.glb", engine.id())), options).unwrap();
+        for ending in ["glb", "fbx"] {
+            export(&both, None, &dir.join(format!("game_{}.{ending}", engine.id())), options).unwrap();
+        }
     }
     let split = Options { merge: false, collision: Collision::Box, ..Options::preset(Engine::Unreal) };
     export(&both, None, &dir.join("game_split.glb"), split).unwrap();

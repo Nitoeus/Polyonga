@@ -8,7 +8,8 @@ use polyonga_core::{Document, ObjectId, Pattern, Session, Texture, Unwrap};
 
 type Result = std::result::Result<(), String>;
 
-fn show_page(ed: &mut Editor) {
+/// Opens the settings for pictures on surfaces.
+pub(super) fn show_page(ed: &mut Editor) {
     ed.enter(Workspace::Color);
     ed.open_uv(true);
 }
@@ -18,6 +19,7 @@ pub(super) fn unwrap(ed: &mut Editor, session: &mut Session) -> Result {
     let (ids, plan) = (shapes(session)?, ed.uv.plan);
     session.edit(|doc| ids.iter().try_for_each(|&id| flatten(doc, id, plan)))?;
     show_page(ed);
+    ed.uv.is_split = true;
     Ok(())
 }
 
@@ -45,8 +47,10 @@ pub(super) fn remove(session: &mut Session) -> Result {
 /// Shows the flat surface next to the model, or only the model.
 pub(super) fn toggle_view(ed: &mut Editor) {
     let was_shown = ed.shows_uv();
-    show_page(ed);
-    ed.uv.hides_view = was_shown;
+    if ed.painting.is_none() {
+        show_page(ed);
+    }
+    ed.uv.is_split = !was_shown;
 }
 
 pub(super) fn set(ed: &Editor, session: &mut Session, pattern: Option<Pattern>) -> Result {

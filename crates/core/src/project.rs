@@ -1,10 +1,11 @@
 use crate::container;
 use crate::document::Document;
-use crate::migrate::{NEWEST, PAINTED, POSED, RIGGED, VERSION, upgrade};
+use crate::migrate::{LINKED, MOVING, NEWEST, PAINTED, POSED, RIGGED, VERSION, upgrade};
 use crate::object::Object;
 use crate::paths::write_atomic;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use polyonga_geometry::Shape;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -47,8 +48,14 @@ pub fn to_json(doc: &Document) -> Result<String, String> {
 fn encode(document: &Document, source: Option<&Path>, images: Vec<String>) -> Result<String, String> {
     // Older programs would lose what they do not know, so they must not open it.
     let has = |is: fn(&Object) -> bool| document.objects().iter().any(|o| is(o));
+    let is_text = |o: &Object| {
+        let shapes = [o.shape.as_ref(), o.source.as_ref().map(|s| &s.shape)];
+        shapes.into_iter().flatten().any(|s| matches!(s, Shape::Text(_)))
+    };
     let version = match () {
-        _ if has(|o| o.rig.as_ref().is_some_and(|r| !r.clips().is_empty())) => NEWEST,
+        _ if has(|o| o.row.is_some() || o.morphs.is_some()) => NEWEST,
+        _ if !document.references.is_empty() || has(|o| o.link.is_some()) || has(is_text) => LINKED,
+        _ if has(|o| o.rig.as_ref().is_some_and(|r| !r.clips().is_empty())) => MOVING,
         _ if has(|o| o.weights.is_some() || o.rig.as_ref().is_some_and(|r| !r.poses().is_empty())) => POSED,
         _ if has(|o| o.rig.is_some()) => RIGGED,
         _ if has(|o| o.painted.is_some()) => PAINTED,
@@ -105,6 +112,7 @@ fn decode(text: &str, files: Option<&[&[u8]]>) -> Result<(Document, Option<PathB
         }
     }
     doc.validate()?;
+    doc.validate_links()?;
     Ok((doc, project.source))
 }
 
@@ -126,12 +134,12 @@ pub fn check_numbers(value: &serde_json::Value) -> Result<(), String> {
 }
 
 pub fn save(doc: &Document, path: &Path) -> Result<(), String> {
-    write_atomic(path, &to_bytes(doc, None)?)
+    write_atomic(path, &to_bytes(&doc.at_rest(), None)?)
 }
 
 /// Saves a copy that remembers which file the project belongs to.
 pub fn save_copy(doc: &Document, source: Option<&Path>, path: &Path) -> Result<(), String> {
-    write_atomic(path, &to_bytes(doc, source)?)
+    write_atomic(path, &to_bytes(&doc.at_rest(), source)?)
 }
 
 /// Loads a copy with the file it belongs to.

@@ -4,7 +4,9 @@ use crate::editor::Editor;
 use crate::i18n::I18n;
 use crate::icons::Icon;
 use crate::theme::Theme;
-use crate::widgets::{check, inset, number, row, slider, small_icon_button, tabs, vector, wide_button};
+use crate::widgets::{
+    ToolCard, caption, check, inset, number, row, slider, small_icon_button, tabs, tool_card, vector, wide_button,
+};
 use eframe::egui::{self, RichText, Ui};
 use polyonga_core::geometry::bevel::MAX_ROUNDS;
 use polyonga_core::geometry::{Axis, BooleanOp, Modifier};
@@ -21,12 +23,10 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.menu_button(i18n.t("modifier.add"), |ui| {
-                for modifier in Modifier::all() {
-                    if ui.button(i18n.sub("modifier", modifier.kind())).clicked() {
-                        object.modifiers.push(ObjectModifier::Geometry(modifier));
-                        ed.settings.closed.remove("prop.modifiers");
-                        ui.close();
-                    }
+                if let Some(modifier) = choice(ui, i18n, &theme) {
+                    object.modifiers.push(ObjectModifier::Geometry(modifier));
+                    ed.settings.closed.remove("prop.modifiers");
+                    ui.close();
                 }
             });
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -38,6 +38,9 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
         return;
     }
     let count = object.modifiers.len();
+    if count == 0 {
+        caption(ui, i18n.t("tip.prop.modifiers"));
+    }
     if count > 0 && wide_button(ui, i18n.t("action.apply_modifiers")).clicked() {
         ed.act(Action::ApplyModifiers);
     }
@@ -72,6 +75,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
                 });
                 match modifier {
                     ObjectModifier::Geometry(m) => {
+                        caption(ui, i18n.tip(&format!("modifier.{}", m.kind())).unwrap_or_default());
                         fields(ui, i18n, &theme, m);
                         if let Some((before, after)) = reduced.filter(|_| last == Some(i)) {
                             let (before, after) = (i18n.number(before), i18n.number(after));
@@ -118,6 +122,26 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session, object: &mut Ob
         });
         ed.report(result);
     }
+}
+
+/// All modifiers with their pictures. Returns the one that was clicked.
+fn choice(ui: &mut Ui, i18n: I18n, theme: &Theme) -> Option<Modifier> {
+    ui.set_width(270.0);
+    ui.spacing_mut().item_spacing.y = 4.0;
+    let height = (ui.ctx().content_rect().height() * 0.7).max(200.0);
+    let mut chosen = None;
+    egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
+        for modifier in Modifier::all() {
+            let key = format!("modifier.{}", modifier.kind());
+            let about = i18n.tip(&key).unwrap_or_default();
+            let name = i18n.t(&key);
+            let card = ToolCard { id: &key, icon: Icon::Shape, name, about, key: None, is_on: false };
+            if tool_card(ui, theme, &card).clicked() {
+                chosen = Some(modifier);
+            }
+        }
+    });
+    chosen
 }
 
 fn axes(ui: &mut Ui, i18n: I18n, axis: &mut Axis) {

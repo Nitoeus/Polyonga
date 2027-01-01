@@ -1,4 +1,4 @@
-//! One line for every bone that takes part, below one for all of them.
+//! One line for every bone and shape key that takes part, below one for all of them.
 
 use crate::editor::Editor;
 use crate::i18n::I18n;
@@ -12,7 +12,7 @@ pub const ROW: f32 = 22.0;
 const NEAR: f32 = 7.0;
 
 pub struct Row {
-    /// All bones together without one.
+    /// Number of the bone or the shape key. All of them together without one.
     pub bone: Option<BoneId>,
     name: String,
     frames: Vec<u32>,
@@ -29,6 +29,12 @@ impl Row {
                 rows.push(Self { bone: Some(bone.id), name: bone_name(i18n, &bone.name), frames });
             }
         }
+        let shapes = rig.shapes().iter().filter_map(|shape| Some((shape, clip.track(shape.id)?)));
+        rows.extend(shapes.map(|(shape, track)| Self {
+            bone: Some(shape.id),
+            name: shape.name.clone(),
+            frames: track.keys().iter().map(|k| k.frame).collect(),
+        }));
         rows
     }
 

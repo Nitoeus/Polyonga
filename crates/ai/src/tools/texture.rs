@@ -53,15 +53,13 @@ pub(super) fn definitions() -> [ToolDef; 2] {
                 &["ids"],
             ),
         )
-        .more(&["gap", "repeat", "remove"]),
+        .more(&["texture", "angle", "gap", "repeat", "remove"]),
         ToolDef::files(
             "set_texture",
-            "Puts a PNG picture on shapes.",
-            object(
-                json!({ "ids": ids(), "path": about(text(), "Absolute path."), "repeat": repeat() }),
-                &["ids", "path"],
-            ),
-        ),
+            "Puts a PNG or JPEG picture on shapes.",
+            object(json!({ "ids": ids(), "path": text(), "repeat": repeat() }), &["ids", "path"]),
+        )
+        .more(&["repeat"]),
     ]
 }
 

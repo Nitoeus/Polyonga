@@ -61,6 +61,8 @@ pub struct Pipelines {
     /// Faint copies, for normal and for mirrored objects.
     pub ghost: [wgpu::RenderPipeline; 2],
     pub ground: wgpu::RenderPipeline,
+    /// Pictures that ignore how deep things are.
+    pub sheet: wgpu::RenderPipeline,
     pub line: wgpu::RenderPipeline,
     pub line_on_top: wgpu::RenderPipeline,
     pub globals_layout: wgpu::BindGroupLayout,
@@ -292,6 +294,18 @@ impl Pipelines {
                 cull: None,
                 depth_write: false,
                 depth_compare: wgpu::CompareFunction::Less,
+            }),
+            sheet: build(Spec {
+                label: "sheet",
+                vertex: "vs_sheet",
+                fragment: Some("fs_sheet"),
+                buffers: &line_buffers,
+                groups: 3,
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                blend,
+                cull: None,
+                depth_write: false,
+                depth_compare: wgpu::CompareFunction::Always,
             }),
             glass: [glass("glass back", wgpu::Face::Front, false), glass("glass front", wgpu::Face::Back, true)],
             ghost: [ghost(wgpu::Face::Back), ghost(wgpu::Face::Front)],

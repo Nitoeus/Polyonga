@@ -12,12 +12,14 @@ $version = (Select-String "$root\Cargo.toml" -Pattern '^version = "(.+)"' |
 
 $compiler = @(
     (Get-Command iscc -ErrorAction SilentlyContinue).Source
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    foreach ($number in 7, 6) {
+        "$env:LOCALAPPDATA\Programs\Inno Setup $number\ISCC.exe"
+        "${env:ProgramFiles(x86)}\Inno Setup $number\ISCC.exe"
+        "$env:ProgramFiles\Inno Setup $number\ISCC.exe"
+    }
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $compiler -and -not $NoInstaller) {
-    throw 'Inno Setup 6 was not found: https://jrsoftware.org/isinfo.php'
+    throw 'Inno Setup was not found: https://jrsoftware.org/isinfo.php'
 }
 
 # Error messages contain the paths of source files. This keeps the name of the user

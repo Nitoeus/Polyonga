@@ -32,6 +32,7 @@ impl MeshOp {
             | Self::BevelVerts { verts, .. } => Elements::Verts(verts),
             Self::BevelEdges { edges, .. }
             | Self::ExtrudeEdges { edges, .. }
+            | Self::SlideEdges { edges, .. }
             | Self::BridgeEdges { edges }
             | Self::FillHoles { edges }
             | Self::MarkEdges { edges, .. } => Elements::Edges(edges),
@@ -41,7 +42,8 @@ impl MeshOp {
             | Self::SubdivideFaces { faces }
             | Self::DeleteFaces { faces }
             | Self::FlipFaces { faces }
-            | Self::PaintFaces { faces, .. } => Elements::Faces(faces),
+            | Self::PaintFaces { faces, .. }
+            | Self::PlaneCut { faces, .. } => Elements::Faces(faces),
             Self::LoopCut { edge, .. } => Elements::Edge(edge),
             Self::Cut { .. } | Self::MirrorHalf { .. } => Elements::None,
         }
@@ -83,7 +85,7 @@ impl MeshOp {
         let twins = plane.twins(mesh);
         let radius = match self {
             Self::MoveVerts { radius, .. } | Self::TransformVerts { radius, .. } => Some(*radius),
-            Self::AlignVerts { .. } | Self::SpreadVerts { .. } => Some(0.0),
+            Self::AlignVerts { .. } | Self::SpreadVerts { .. } | Self::SlideEdges { .. } => Some(0.0),
             _ => None,
         };
         let touched = self.touched(mesh);
@@ -103,7 +105,16 @@ impl MeshOp {
                 self.cut_both_ends(mesh, (*a, *b), *position)?
             }
             Self::LoopCut { .. } => self.then(&other, mesh)?,
-            _ => self.joined(other).apply(mesh)?,
+            _ => {
+                let mut op = self.joined(other);
+                if let Self::PlaneCut { axis, at, .. } = &mut op
+                    && *axis == plane.axis
+                {
+                    let opposite: Vec<f32> = at.iter().map(|at| 2.0 * plane.at - at).collect();
+                    at.extend(opposite);
+                }
+                op.apply(mesh)?
+            }
         };
         result.keep_side(plane, touched.iter().map(|&v| mesh.positions[v as usize]));
         Ok(result)

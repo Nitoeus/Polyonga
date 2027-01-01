@@ -96,7 +96,11 @@ impl Covers {
     }
 
     pub fn get(&self, cover: Option<&Cover>) -> &wgpu::BindGroup {
-        cover.and_then(|c| self.known.get(&key(&c.picture))).map_or(&self.nothing, |p| &p.group)
+        cover.map_or(&self.nothing, |c| self.picture(&c.picture))
+    }
+
+    pub fn picture(&self, picture: &Arc<Picture>) -> &wgpu::BindGroup {
+        self.known.get(&key(picture)).map_or(&self.nothing, |p| &p.group)
     }
 }
 

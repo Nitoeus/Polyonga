@@ -15,8 +15,18 @@ pub struct Session {
     redo: History,
     in_gesture: bool,
     gesture_saved: bool,
+    project: u64,
     pub selection: Vec<ObjectId>,
     pub path: Option<PathBuf>,
+}
+
+/// Brings an edited project in order.
+fn settle(doc: &mut Document, before: &Document) -> Result<(), String> {
+    doc.sync_texts(before)?;
+    doc.sync_morphs(before);
+    doc.sync_links(before)?;
+    doc.sync_shapes(before)?;
+    doc.check_change(before)
 }
 
 impl Session {
@@ -27,6 +37,11 @@ impl Session {
     /// Changes with every edit, undo and redo.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Changes when another project is opened.
+    pub fn project(&self) -> u64 {
+        self.project
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -40,7 +55,15 @@ impl Session {
     /// Replaces the project and clears the history.
     pub fn open(&mut self, doc: Document, path: Option<PathBuf>) {
         let revision = self.last_revision + 1;
-        *self = Self { doc, revision, last_revision: revision, saved_revision: revision, path, ..Self::default() };
+        *self = Self {
+            doc,
+            revision,
+            last_revision: revision,
+            saved_revision: revision,
+            project: self.project + 1,
+            path,
+            ..Self::default()
+        };
     }
 
     /// Runs an edit as one undo step. When it fails, nothing changes.
@@ -50,6 +73,33 @@ impl Session {
         if doc == self.doc {
             return Ok(out);
         }
+        settle(&mut doc, &self.doc)?;
+        self.accept(doc);
+        Ok(out)
+    }
+
+    /// Like [`Self::edit`], but always with an undo step of its own, also during a gesture.
+    pub fn edit_apart<T>(&mut self, f: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+        self.gesture_saved = false;
+        let out = self.edit(f);
+        self.gesture_saved = false;
+        out
+    }
+
+    /// Runs several edits as one undo step, in a project of their own that is brought in order
+    /// after each of them. When one fails, nothing changes.
+    pub fn edit_in_steps<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, String>) -> Result<T, String> {
+        let mut steps = Self::default();
+        steps.open(self.doc.clone(), None);
+        let out = f(&mut steps)?;
+        if steps.doc != self.doc {
+            self.accept(steps.doc);
+        }
+        Ok(out)
+    }
+
+    /// Adds an undo step for a changed project that is in order.
+    fn accept(&mut self, doc: Document) {
         if !(self.in_gesture && self.gesture_saved) {
             self.undo.push(Snapshot { doc: self.doc.clone(), revision: self.revision });
             self.gesture_saved = self.in_gesture;
@@ -59,14 +109,24 @@ impl Session {
         self.revision = self.last_revision;
         self.doc = doc;
         self.clean_selection();
-        Ok(out)
     }
 
     /// Changes the result of the last edit without adding an undo step.
     pub fn amend<T>(&mut self, f: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
-        let mut doc = self.doc.clone();
+        let base = self.doc.clone();
+        self.remake(&base, f)
+    }
+
+    /// Like [`Self::amend`], but begins with the project as it was before the last edit.
+    pub fn remake<T>(
+        &mut self,
+        base: &Document,
+        f: impl FnOnce(&mut Document) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut doc = base.clone();
         let out = f(&mut doc)?;
         if doc != self.doc {
+            settle(&mut doc, base)?;
             self.redo.clear();
             self.last_revision += 1;
             self.revision = self.last_revision;
@@ -74,6 +134,16 @@ impl Session {
             self.clean_selection();
         }
         Ok(out)
+    }
+
+    /// Shows objects at rest again whose shape key was edited. Nothing is lost by that, so what
+    /// was undone can still be redone.
+    pub fn leave_morphs(&mut self) {
+        if self.doc.edited_morph().is_some() {
+            self.doc.leave_morphs();
+            self.last_revision += 1;
+            self.revision = self.last_revision;
+        }
     }
 
     /// While active, all edits collapse into one undo step (dragging a gizmo or slider).

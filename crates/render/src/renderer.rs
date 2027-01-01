@@ -6,6 +6,7 @@ use crate::light::Light;
 use crate::meshes::Meshes;
 use crate::pipelines::{Globals, InstanceData, Pipelines, SwatchUniform};
 use crate::shadow::Shadow;
+use crate::sheets::{self, Sheet, sheet_data};
 use crate::target::Target;
 use egui_wgpu::wgpu::{self, util::DeviceExt};
 use glam::{Mat4, Vec3};
@@ -52,6 +53,8 @@ pub struct Frame<'a> {
     /// Lines that are always visible.
     pub lines_on_top: &'a [Line],
     pub ghosts: &'a [Ghost],
+    /// Pictures behind or in front of the model.
+    pub sheets: &'a [Sheet],
     pub pixels_per_point: f32,
 }
 
@@ -148,8 +151,9 @@ impl Renderer {
         let drawn: Vec<&Instance> = frame.instances.iter().filter(|i| !i.mesh.mesh.faces.is_empty()).collect();
         let ghosts = frame.ghosts.iter().map(|g| &g.instance);
         self.meshes.upload(&self.device, &self.queue, drawn.iter().copied().chain(ghosts).map(|i| &i.mesh));
-        for cover in drawn.iter().filter_map(|i| i.cover.as_ref()) {
-            self.covers.upload(&self.device, &self.queue, &self.pipelines.cover_layout, &cover.picture);
+        let covers = drawn.iter().filter_map(|i| i.cover.as_ref()).map(|c| &c.picture);
+        for picture in covers.chain(frame.sheets.iter().map(|s| &s.picture)) {
+            self.covers.upload(&self.device, &self.queue, &self.pipelines.cover_layout, picture);
         }
         let (globals, palette) = (globals(target, frame, &drawn), palette_data(frame.palette));
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
@@ -161,6 +165,7 @@ impl Renderer {
         let instances: Vec<InstanceData> = drawn.iter().map(|i| instance_data(i)).collect();
         let instances = self.vertex_buffer("instances", &instances);
         let ghosts = self.vertex_buffer("ghosts", &ghost_data(frame.ghosts));
+        let sheets = self.vertex_buffer("sheets", &sheet_data(frame.sheets));
         let lines = self.vertex_buffer("lines", &line_data(frame.lines));
         let lines_on_top = self.vertex_buffer("lines on top", &line_data(frame.lines_on_top));
 
@@ -193,6 +198,8 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.globals_group, &[]);
             pass.set_bind_group(1, &self.shadow.group, &[]);
+            let (pipelines, covers) = (&self.pipelines, &self.covers);
+            sheets::draw(&mut pass, pipelines, covers, sheets.as_ref(), frame.sheets, false);
             pass.set_pipeline(&self.pipelines.mesh);
             self.draw_meshes(&mut pass, instances.as_ref(), &drawn, &seen, true);
             if frame.backdrop.grid[3] > 0.0 || frame.backdrop.ground_shadow > 0.0 {
@@ -201,6 +208,7 @@ impl Renderer {
             }
             self.draw_glass(&mut pass, instances.as_ref(), &drawn, frame);
             ghosts::draw(&mut pass, &self.pipelines, &self.meshes, ghosts.as_ref(), frame.ghosts);
+            sheets::draw(&mut pass, pipelines, covers, sheets.as_ref(), frame.sheets, true);
             for (pipeline, buffer, count) in [
                 (&self.pipelines.line, lines, frame.lines.len()),
                 (&self.pipelines.line_on_top, lines_on_top, frame.lines_on_top.len()),

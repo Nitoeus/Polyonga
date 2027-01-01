@@ -1,6 +1,7 @@
 //! Direct changes of points, edges and faces.
 
 mod bridge;
+mod choose;
 mod corners;
 mod faces;
 mod half;
@@ -8,15 +9,19 @@ mod knife;
 mod loops;
 mod op;
 mod place;
+mod plane_cut;
+mod slide;
 mod soft;
 mod symmetric;
 
 pub use bridge::outward;
+pub use choose::{Likeness, Reach};
 pub use faces::region_border;
 pub use knife::CutPoint;
 pub use loops::edge_loop;
 pub use op::MeshOp;
 pub use place::Place;
+pub use slide::{MAX_SLIDE, SlideWay, slide_way};
 pub use soft::weights;
 
 pub(crate) use faces::subdivide;
@@ -101,6 +106,13 @@ impl MeshOp {
                 result.edges = edges.iter().map(|&(a, b)| edge_key(a, b)).collect();
             }
             Self::Cut { points } => result.edges = knife::cut(out, points)?,
+            Self::PlaneCut { axis, at, faces } => {
+                (*out, result.edges) = plane_cut::plane_cut(mesh, *axis, at, faces)?;
+            }
+            Self::SlideEdges { edges, position } => {
+                slide::slide(out, edges, *position)?;
+                result.edges = edges.iter().map(|&(a, b)| edge_key(a, b)).collect();
+            }
             Self::ExtrudeFaces { faces, distance } => {
                 *out = faces::extrude(mesh, faces, *distance);
                 result.faces.clone_from(faces);

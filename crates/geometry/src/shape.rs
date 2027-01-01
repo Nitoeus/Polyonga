@@ -1,4 +1,5 @@
 use crate::bevel::bevel;
+use crate::lettering::{Letters, letters};
 use crate::mesh::Mesh;
 use crate::normals::DEFAULT_SMOOTH;
 use crate::shared::SharedMesh;
@@ -8,11 +9,11 @@ use serde::{Deserialize, Serialize};
 
 /// Declares a parameter struct with defaults, so files and tools may omit any field.
 macro_rules! params {
-    ($($(#[$doc:meta])* $name:ident { $($field:ident : $ty:ty = $default:expr),* $(,)? })*) => {$(
+    ($($(#[$doc:meta])* $name:ident { $($(#[$rule:meta])* $field:ident : $ty:ty = $default:expr),* $(,)? })*) => {$(
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         #[serde(default, deny_unknown_fields)]
-        pub struct $name { $(pub $field: $ty),* }
+        pub struct $name { $($(#[$rule])* pub $field: $ty),* }
         impl Default for $name {
             fn default() -> Self { Self { $($field: $default),* } }
         }
@@ -42,6 +43,17 @@ params! {
     /// Outline of (radius, height) points turned around the Y axis.
     Lathe { points: Vec<Vec2> = default_lathe(), segments: u32 = 12 }
     Pipe { points: Vec<Vec3> = default_path(), radius: f32 = 0.1, end_radius: f32 = 0.1, sides: u32 = 8 }
+    /// `height` is that of a capital letter, `detail` the number of lines for each curve.
+    Text {
+        text: String = "ABC".into(),
+        /// Name or file; the usual one if it is empty.
+        font: String = String::new(),
+        height: f32 = 0.4,
+        depth: f32 = 0.05,
+        detail: u32 = 2,
+        #[serde(skip_serializing_if = "Letters::is_example")]
+        letters: Letters = Letters::default(),
+    }
 }
 
 fn default_outline() -> Vec<Vec2> {
@@ -77,6 +89,7 @@ pub enum Shape {
     Extrude(Extrude),
     Lathe(Lathe),
     Pipe(Pipe),
+    Text(Text),
     Mesh(SharedMesh),
 }
 
@@ -102,6 +115,7 @@ impl Shape {
             Shape::Extrude(Default::default()),
             Shape::Lathe(Default::default()),
             Shape::Pipe(Default::default()),
+            Shape::Text(Default::default()),
         ]
     }
 
@@ -126,6 +140,7 @@ impl Shape {
             Shape::Extrude(_) => "extrude",
             Shape::Lathe(_) => "lathe",
             Shape::Pipe(_) => "pipe",
+            Shape::Text(_) => "text",
             Shape::Mesh(_) => "mesh",
         }
     }
@@ -143,6 +158,7 @@ impl Shape {
             }
             Shape::RoundedBox(_) | Shape::Cylinder(_) | Shape::Tube(_) => &["sides", "top", "bottom"],
             Shape::Roof(_) => &["roof", "gable", "bottom"],
+            Shape::Text(_) => &["front", "sides"],
             Shape::Stairs(_) => &["sides", "top", "bottom"],
             _ => &["surface"],
         }
@@ -190,6 +206,7 @@ impl Shape {
             Shape::Extrude(s) => profile::extrude(&s.points, len(s.depth), s.taper.max(0.0)),
             Shape::Lathe(s) => profile::lathe(&s.points, sides(s.segments)),
             Shape::Pipe(s) => profile::pipe(&s.points, len(s.radius), s.end_radius.max(0.0), sides(s.sides)),
+            Shape::Text(s) => letters(&s.letters.outlines, len(s.height), len(s.depth)),
             Shape::Mesh(mesh) => Mesh::clone(mesh),
         }
     }

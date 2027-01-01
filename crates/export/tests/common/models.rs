@@ -1,12 +1,13 @@
 //! Models with skeletons, and what the editor shows of them.
 
 use super::File;
+use super::fbx::Fbx;
 use glam::{Vec3, vec3};
 use polyonga_core::geometry::rig::fit::Template;
 use polyonga_core::geometry::triangulate::triangulate;
 use polyonga_core::library::Library;
 use polyonga_core::{Document, Evaluator, Lang, ObjectId, Stance, Starter, Transform};
-use polyonga_export::{Options, Selection, glb};
+use polyonga_export::{Options, Selection, fbx, glb};
 
 /// A person with all ready movements, turned, moved and sized by `scale`.
 pub fn person(scale: Vec3) -> (Document, ObjectId) {
@@ -28,6 +29,10 @@ pub fn file(doc: &Document, options: Options) -> File {
     File::new(&glb::encode(doc, &Selection::new(doc, None).unwrap(), options).unwrap())
 }
 
+pub fn fbx_file(doc: &Document, options: Options) -> Fbx {
+    Fbx::new(&fbx::encode(doc, &Selection::new(doc, None).unwrap(), options).unwrap())
+}
+
 /// The triangles that the editor shows. Files with a skeleton are cut into triangles at rest.
 pub fn shown(doc: &Document, stance: Stance) -> Vec<[Vec3; 3]> {
     let is_plain = stance == Stance::Own;
@@ -45,10 +50,13 @@ pub fn shown(doc: &Document, stance: Stance) -> Vec<[Vec3; 3]> {
 
 /// Every triangle has to be at the same place, facing the same way.
 pub fn compare(file: &File, moment: Option<(&str, f32)>, wanted: &[[Vec3; 3]], allowed: f32) {
-    let found = file.triangles(moment);
+    compare_triangles(&file.triangles(moment), moment, wanted, allowed);
+}
+
+pub fn compare_triangles(found: &[([Vec3; 3], Vec3)], moment: Option<(&str, f32)>, wanted: &[[Vec3; 3]], allowed: f32) {
     assert_eq!(found.len(), wanted.len());
     let center = |t: &[Vec3; 3]| (t[0] + t[1] + t[2]) / 3.0;
-    for (triangle, normal) in &found {
+    for (triangle, normal) in found {
         let miss = |w: &[Vec3; 3]| {
             let turned = [[0, 1, 2], [1, 2, 0], [2, 0, 1]];
             let off = |order: [usize; 3]| (0..3).map(|i| triangle[i].distance(w[order[i]])).fold(0.0, f32::max);

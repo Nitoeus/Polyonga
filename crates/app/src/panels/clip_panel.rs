@@ -1,13 +1,13 @@
 //! Settings of the chosen clip, its keys and the pose of the current frame.
 
 use super::mesh_panel::done_bar;
-use super::rig_panel;
-use crate::actions::Action;
+use super::{morph_panel, rig_panel};
+use crate::actions::{Action, AnimAction};
 use crate::commands::Command;
 use crate::editor::Editor;
-use crate::rigging::bone_name;
+use crate::rigging::track_name;
 use crate::theme::Theme;
-use crate::widgets::{card, check, number, text_field, tint_button, title};
+use crate::widgets::{caption, card, check, name_field, number, tint_button, title};
 use crate::workspace::Workspace;
 use eframe::egui::{FontId, Pos2, Rect, RichText, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 use polyonga_core::clip::{MAX_LENGTH, MAX_RATE};
@@ -20,19 +20,29 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     }
     let has_rig = ed.rig_target(session).is_some();
     let Some((root, rig, clip)) = ed.chosen_clip(session) else {
-        ui.label(RichText::new(i18n.t(if has_rig { "anim.no_clip" } else { "anim.no_rig" })).small().weak());
+        let size = vec2(ui.available_width(), 32.0);
+        let has_shapes = Command::get("anim.shapes").needs.missing(ed, session).is_none();
+        let text = match (has_rig, has_shapes) {
+            (true, _) => "anim.no_clip",
+            (_, true) => "tip.anim.shapes",
+            _ => "anim.no_rig",
+        };
+        ui.label(RichText::new(i18n.t(text)).small().weak());
+        if has_shapes && ui.add_sized(size, tint_button(&theme, i18n.t("anim.shapes"))).clicked() {
+            ed.act(Action::Animate(AnimAction::Shapes));
+        }
         // Without bones, the next step is in the other workspace.
         let id = if has_rig { "anim.add" } else { "workspace.rig" };
         let text = i18n.t(if has_rig { id } else { "anim.to_rig" });
-        let size = vec2(ui.available_width(), 32.0);
         if ui.add_sized(size, tint_button(&theme, text)).clicked() {
             ed.act((Command::get(id).action)(ed, session));
         }
         return;
     };
     card(ui, &theme, |ui| settings(ui, ed, session, root, &rig, &clip));
-    card(ui, &theme, |ui| keys(ui, ed, session, &clip));
     let Some((_, shown)) = ed.shown_rig(session) else { return };
+    morph_panel::in_clip(ui, ed, session, root, &shown);
+    card(ui, &theme, |ui| keys(ui, ed, session, &clip));
     card(ui, &theme, |ui| {
         check(ui, &theme, &mut ed.rigging.mirrors_pose, i18n.t("rig.mirrors_pose"));
         rig_panel::pose(ui, ed, session, &shown);
@@ -41,15 +51,11 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
 
 fn settings(ui: &mut Ui, ed: &mut Editor, session: &mut Session, root: ObjectId, rig: &Rig, clip: &Clip) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
-    let mut name = clip.name.clone();
-    let field = text_field(ui, i18n.t("anim.name"), &mut name, "");
-    // Neither an empty field nor a used name is a new name yet.
-    if field.changed() && !name.trim().is_empty() && rig.clip(name.trim()).is_none() {
-        let result = session.edit(|doc| doc.edit_rig(root, |rig| rig.rename_clip(&clip.name, &name)));
+    if let Some(name) = name_field(ui, i18n.t("anim.name"), root, &clip.name) {
+        let result = session.edit_apart(|doc| doc.edit_rig(root, |rig| rig.rename_clip(&clip.name, &name)));
         if ed.report(result).is_some() {
-            ed.animating.follow_name(name.trim());
+            ed.animating.follow_name(&name);
         }
-        return;
     }
     let (mut length, mut rate, mut loops) = (clip.length, clip.rate, clip.loops);
     number(ui, i18n.t("anim.length"), &mut length, 0.2, 1..=MAX_LENGTH);
@@ -76,15 +82,15 @@ fn settings(ui: &mut Ui, ed: &mut Editor, session: &mut Session, root: ObjectId,
 fn seam(ui: &mut Ui, ed: &mut Editor, session: &Session, rig: &Rig, clip: &Clip) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     let seam = clip.seam();
-    let name = |bone| rig.get(bone).map_or(String::new(), |b| bone_name(i18n, &b.name));
-    let (text, color) = match (seam.turn, seam.shift, seam.jolt) {
+    let name = |id| track_name(i18n, rig, id);
+    let (text, color) = match (seam.turn, seam.shift.or(seam.shape), seam.jolt) {
         (Some((bone, turn)), ..) => (format!("{} {}, {turn:.0}°", i18n.t("anim.jumps"), name(bone)), theme.danger),
         (_, Some((bone, _)), _) => (format!("{} {}", i18n.t("anim.jumps"), name(bone)), theme.danger),
         (.., Some((bone, _))) => (format!("{} {}", i18n.t("anim.jolts"), name(bone)), theme.weak),
         _ => (i18n.t("anim.seamless").to_owned(), theme.weak),
     };
     ui.label(RichText::new(text).small().color(color));
-    if seam.turn.is_some() || seam.shift.is_some() {
+    if seam.turn.is_some() || seam.shift.is_some() || seam.shape.is_some() {
         rig_panel::command(ui, ed, session, "anim.join");
     }
 }
@@ -92,6 +98,7 @@ fn seam(ui: &mut Ui, ed: &mut Editor, session: &Session, rig: &Rig, clip: &Clip)
 fn keys(ui: &mut Ui, ed: &mut Editor, session: &Session, clip: &Clip) {
     let i18n = ed.i18n();
     ui.label(title(i18n.t("anim.easing")));
+    caption(ui, i18n.t("tip.anim.easing"));
     let count = ed.animating.keys.len();
     let text = if count == 0 { i18n.t("need.keys").to_owned() } else { format!("{count} {}", i18n.t("anim.selected")) };
     ui.label(RichText::new(text).small().weak());

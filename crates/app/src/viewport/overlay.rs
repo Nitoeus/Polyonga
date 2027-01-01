@@ -2,7 +2,7 @@
 
 use super::input::ViewInput;
 use super::outline::EdgeCache;
-use super::{View, mesh_input, mirror, painting, rigging, sculpting};
+use super::{View, measured_cut, mesh_input, mirror, painting, rigging, sculpting};
 use crate::editor::{Editor, Tool};
 use crate::mesh_edit::{Element, Picked};
 use crate::theme::line_color;
@@ -89,6 +89,7 @@ pub fn build(ed: &mut Editor, session: &Session, view: &View, input: &ViewInput,
     }
     if ed.mesh_edit.is_some() {
         edit_mode(&mut out, ed, session, view, input);
+        measured_cut::build(&mut out, ed, session);
         return out;
     }
     let theme = ed.theme();

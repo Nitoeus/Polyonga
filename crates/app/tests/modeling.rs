@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use eframe::egui::{Event, Key, Modifiers, vec2};
+use eframe::egui::{Event, Key, Modifiers, Role, vec2};
 use egui_kittest::kittest::Queryable;
 use glam::Vec3;
 use polyonga::actions::Action;
@@ -128,8 +128,8 @@ fn reaches_every_setting_of_a_shape() {
     let mut ui = open();
     place_box(&mut ui, 0.5, 0.6);
     shot(&mut ui, "shape_settings");
-    // Hidden buttons cannot be clicked, so this only works when the panel is tall enough.
-    click(&mut ui, "Save as part");
+    // The last button of the panel can be scrolled to.
+    reach(&mut ui, "Save as part");
     assert!(ui.state().editor.dialog.is_some());
 }
 
@@ -200,6 +200,14 @@ fn draws_an_outline() {
     }
     assert_eq!(ui.state().editor.draw2d.as_ref().unwrap().points.len(), 4);
     shot(&mut ui, "draw");
+    // Escape only leaves the number, and keeps the drawing.
+    ui.get_by_role_and_label(Role::SpinButton, "Depth").click();
+    ui.run();
+    ui.event(Event::Text("7".into()));
+    ui.run();
+    ui.key_press(Key::Escape);
+    ui.run();
+    assert_eq!(ui.state().editor.draw2d.as_ref().unwrap().points.len(), 4);
     click(&mut ui, "Make 3D");
     let pos = in_view(&ui, 0.5, 0.6);
     click_at(&mut ui, pos);

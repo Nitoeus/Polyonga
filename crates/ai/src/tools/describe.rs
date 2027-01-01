@@ -52,6 +52,9 @@ fn summary(doc: &Document, evaluator: &mut Evaluator, id: ObjectId) -> Result<Va
     if let Some(rig) = &object.rig {
         out["bones"] = json!(rig.bones().len());
     }
+    if !object.morphs().is_empty() {
+        out["shape_keys"] = json!(object.morphs().len());
+    }
     if let Some(e) = &evaluator.object(doc, id).error {
         out["problem"] = json!(e);
     }
@@ -93,8 +96,24 @@ impl Toolbox {
         out["modifiers"] = json!(object.modifiers);
         out["colors"] = object.colors.iter().map(|&c| doc.palette.get(c).name.clone()).collect();
         out["children"] = doc.children(Some(args.id)).map(|c| json!(c.id)).collect();
+        let linked = doc.linked_with(args.id);
+        if !linked.is_empty() {
+            out["linked"] = json!(linked);
+        }
+        if let Some((group, row)) = doc.row_of(args.id) {
+            if group == args.id {
+                out["row"] = super::along::describe(&doc, group, row);
+            } else {
+                out["in_row"] = json!(group);
+            }
+        }
+        if !object.morphs().is_empty() {
+            out["shape_keys"] = super::shape_keys::describe(object);
+        }
         if !matches!(object.shape, Some(Shape::Mesh(_)) | None) {
             out["shape"] = json!(object.shape);
+            // The outlines of a text are long and follow from the rest.
+            out["shape"].as_object_mut().map(|shape| shape.remove("letters"));
         }
         if let Some(unwrap) = super::texture::describe(&doc, &mut self.evaluator, object) {
             out["unwrap"] = unwrap;

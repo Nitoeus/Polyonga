@@ -49,6 +49,21 @@ pub const fn mesh(id: &'static str, icon: Icon, needs: Needs, mcp: Mcp, action: 
     new(id, "mesh.title", icon, needs, mcp, action)
 }
 
+/// Commands for linked copies.
+pub const fn link(id: &'static str, needs: Needs, action: Run) -> Command {
+    new(id, "menu.edit", Icon::Linked, needs, Does("duplicate_objects"), action)
+}
+
+/// Copies the look of shapes.
+pub const fn look(id: &'static str, needs: Needs, action: Run) -> Command {
+    new(id, "look.title", Icon::Palette, needs, Does("update_objects"), action)
+}
+
+/// Changes what is selected while editing a mesh.
+pub const fn choose(id: &'static str, icon: Icon, needs: Needs, action: Run) -> Command {
+    new(id, "mesh.choose", icon, needs, CHOICE, action)
+}
+
 pub const fn align(id: &'static str, action: Run) -> Command {
     new(id, "align.title", Icon::Align, Needs::Several, Does("arrange_objects"), action)
 }
@@ -63,6 +78,11 @@ pub const fn brush(id: &'static str, icon: Icon, action: Run) -> Command {
 
 pub const fn painting(id: &'static str, icon: Icon, action: Run) -> Command {
     new(id, "painting.title", icon, Needs::OneShape, Does("paint"), action)
+}
+
+/// Changes the brush while painting.
+pub const fn resizing(id: &'static str, icon: Icon, action: Run) -> Command {
+    new(id, "painting.title", icon, Needs::Painting, Does("paint"), action)
 }
 
 pub const fn finish(id: &'static str, action: Run) -> Command {

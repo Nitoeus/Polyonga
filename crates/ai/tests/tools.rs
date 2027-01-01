@@ -188,6 +188,9 @@ fn renders_and_writes_files() {
     std::fs::remove_file(&game).unwrap();
     assert!(far.exists() && tools.call("export_model", args).is_err());
     assert!(tools.call("export_model", json!({ "path": game, "engine": "other" })).is_err());
+    let args = json!({ "path": dir.join("game.fbx"), "engine": "unreal", "levels": 1 });
+    let text = tools.call("export_model", args).unwrap().text;
+    assert!(text.contains(" collision shapes to ") && text.contains("game_LOD1.fbx"), "{text}");
     call(&mut tools, "delete_objects", json!({ "ids": [ObjectId(1)] }));
     assert!(tools.call("open_project", json!({ "path": project })).is_err(), "keeps unsaved changes");
     call(&mut tools, "open_project", json!({ "path": project, "discard_changes": true }));
@@ -330,4 +333,74 @@ fn makes_glass_and_saves_pictures() {
     assert!(save(json!({ "size": 9000 })).is_err());
     assert!(save(json!({ "overwrite": false })).is_err());
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn linked_copies_change_together() {
+    let (mut tools, session) = toolbox();
+    let made = call(&mut tools, "add_objects", house());
+    let house = made["objects"][0]["id"].as_u64().unwrap();
+    let copies = call(&mut tools, "duplicate_objects", json!({ "ids": [house], "offset": [6, 0, 0], "linked": true }));
+    let copy = copies["objects"][0]["id"].as_u64().unwrap();
+    assert_eq!(call(&mut tools, "get_object", json!({ "id": copy }))["linked"], json!([house, copy]));
+    // The second one is changed, and the first one follows.
+    let walls = call(&mut tools, "get_object", json!({ "id": copy }))["children"][0].clone();
+    call(&mut tools, "update_objects", json!({ "updates": [{ "id": walls, "smooth": 25 }] }));
+    let smooth = |session: &SharedSession| {
+        let session = session.lock();
+        session.doc().objects().iter().filter(|o| o.name == "walls" && o.smooth == 25.0).count()
+    };
+    assert_eq!(smooth(&session), 2);
+    call(&mut tools, "update_objects", json!({ "updates": [{ "id": copy, "linked": false }] }));
+    call(&mut tools, "update_objects", json!({ "updates": [{ "id": walls, "smooth": 0 }] }));
+    assert_eq!(smooth(&session), 1);
+}
+
+#[test]
+fn a_row_follows_a_line() {
+    let (mut tools, _) = toolbox();
+    let post = json!({ "name": "post", "shape": { "type": "box", "size": [0.2, 1, 0.2] } });
+    let post = call(&mut tools, "add_objects", json!({ "objects": [post] }))["objects"][0]["id"].clone();
+    let points = json!([[0, 0, 0], [6, 0, 0]]);
+    let row = call(&mut tools, "scatter", json!({ "ids": [post], "along": points, "spacing": 2 }));
+    let group = row["objects"][0]["id"].clone();
+    let scene = call(&mut tools, "get_object", json!({ "id": group }));
+    assert!(scene.to_string().contains("row"), "{scene}");
+    let error = tools.call("scatter", json!({ "ids": [post], "along": [[0, 0, 0]] })).unwrap_err();
+    assert!(error.contains("two places"), "{error}");
+    assert!(tools.call("scatter", json!({ "ids": [99], "along": points })).is_err());
+    let mixed = tools.call("scatter", json!({ "ids": [post], "along": points, "count": 3 })).unwrap_err();
+    assert!(mixed.contains("spacing"), "{mixed}");
+    assert!(tools.call("scatter", json!({ "ids": [post] })).unwrap_err().contains("along"));
+}
+
+#[test]
+fn trees_are_scattered_over_a_field() {
+    let (mut tools, session) = toolbox();
+    let field = json!({ "objects": [{ "name": "field", "shape": { "type": "box", "size": [10, 1, 10] } }] });
+    let field = call(&mut tools, "add_objects", field)["objects"][0]["id"].clone();
+    let tree = call(&mut tools, "add_part", json!({ "part": "nature/tree", "position": [20, 0, 0] }));
+    let tree = tree["objects"][0]["id"].clone();
+    call(&mut tools, "scatter", json!({ "ids": [tree], "on": field, "count": 7 }));
+    let id = |v: &Value| ObjectId(v.as_u64().unwrap() as u32);
+    assert_eq!(session.lock().doc().linked_with(id(&tree)).len(), 8);
+    assert!(tools.call("scatter", json!({ "ids": [field], "on": field, "count": 7 })).is_err());
+}
+
+#[test]
+fn texts_are_written_and_changed() {
+    let (mut tools, session) = toolbox();
+    let shape = json!({ "type": "text", "text": "Merhaba", "height": 1 });
+    let added = call(&mut tools, "add_objects", json!({ "objects": [{ "name": "sign", "shape": shape }] }));
+    let id = added["objects"][0]["id"].clone();
+    let wide = |v: &Value| v["world_bounds"]["max"][0].as_f64().unwrap();
+    assert!(wide(&added["objects"][0]) > 1.0);
+    let shown = call(&mut tools, "get_object", json!({ "id": id }));
+    assert_eq!(shown["shape"]["text"], "Merhaba");
+    assert!(shown["shape"].get("letters").is_none(), "outlines would fill the conversation");
+    let update = json!({ "updates": [{ "id": id, "shape": { "type": "text", "text": "Hi", "height": 1 } }] });
+    assert!(wide(&call(&mut tools, "update_objects", update)["objects"][0]) < 1.0);
+    let wrong = json!({ "updates": [{ "id": id, "shape": { "type": "text", "font": "nothing" } }] });
+    assert!(tools.call("update_objects", wrong).unwrap_err().contains("Arial"));
+    assert_eq!(session.lock().doc().objects().len(), 1);
 }

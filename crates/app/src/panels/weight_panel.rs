@@ -1,11 +1,11 @@
 //! Settings of the weight brush.
 
 use super::rig_panel::{command, selected};
+use crate::commands::Command;
 use crate::editor::Editor;
 use crate::rigging::bone_name;
-use crate::widgets::{card, check, number, percent, title};
+use crate::widgets::{about_tool, card, check, number, percent, title};
 use eframe::egui::{Align, Color32, Layout, Mesh, RichText, Sense, Shape, Ui, pos2, vec2};
-use polyonga_core::geometry::rig::WeightTool;
 use polyonga_core::{Rig, Session};
 use polyonga_render::weights::color;
 
@@ -29,10 +29,8 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &Session, rig: &Rig) {
     }
     let weighting = &mut ed.weighting;
     card(ui, &theme, |ui| {
-        ui.label(title(i18n.sub("weights", weighting.tool.kind())));
-        if weighting.tool == WeightTool::Smooth {
-            ui.label(RichText::new(i18n.t("weights.smooth_tip")).small().weak());
-        }
+        let tool = Command::get(&format!("weights.{}", weighting.tool.kind()));
+        about_tool(ui, &theme, tool.id, tool.icon, tool.name(i18n), tool.about(i18n));
         number(ui, i18n.t("painting.radius"), &mut weighting.radius, 0.005, 0.001..=100.0);
         percent(ui, i18n.t("painting.strength"), &mut weighting.strength, 1);
         percent(ui, i18n.t("painting.softness"), &mut weighting.softness, 0);

@@ -39,6 +39,7 @@ fn picture(renderer: &mut Renderer, doc: &Document, root: ObjectId, yaw: f32, ha
         lines: &[],
         lines_on_top: if has_lines { &lines } else { &[] },
         ghosts: &[],
+        sheets: &[],
         pixels_per_point: 1.0,
     };
     renderer.render_image([CELL as u32; 2], &frame).unwrap()

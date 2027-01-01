@@ -1,6 +1,7 @@
 use super::{ToolOutput, Toolbox};
+use polyonga_core::geometry::Shape;
 use polyonga_core::geometry::check::{Report, check};
-use polyonga_core::{Document, ObjectId};
+use polyonga_core::{Document, Evaluator, ObjectId, Session};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -20,8 +21,7 @@ impl Toolbox {
         let broken: Vec<ObjectId> = reports.iter().filter(|(_, r)| !r.is_clean()).map(|(id, _)| *id).collect();
         let mut out = json!({ "checked": ids.len() });
         if args.repair && !broken.is_empty() {
-            let meshes: Vec<_> = broken.iter().map(|&id| (id, self.evaluator.object(&doc, id))).collect();
-            self.edit(|doc| meshes.iter().try_for_each(|(id, mesh)| doc.repair(*id, mesh).map(drop)))?;
+            self.edit_in_steps(|steps, evaluator| broken.iter().try_for_each(|&id| repair(steps, evaluator, id)))?;
             let doc = self.session.lock().doc().clone();
             // Operands disappear when an object becomes a plain mesh.
             let ids: Vec<_> = ids.into_iter().filter(|&id| doc.get(id).is_some()).collect();
@@ -36,6 +36,19 @@ impl Toolbox {
     fn reports(&mut self, doc: &Document, ids: &[ObjectId]) -> Vec<(ObjectId, Report)> {
         ids.iter().map(|&id| (id, check(&self.evaluator.object(doc, id).mesh))).collect()
     }
+}
+
+/// Shape keys go through the modifiers first and then through the repair, each in its own step.
+fn repair(steps: &mut Session, evaluator: &mut Evaluator, id: ObjectId) -> Result<(), String> {
+    // It can have been an operand of one that became a plain mesh.
+    let Some(object) = steps.doc().get(id) else { return Ok(()) };
+    let is_base_fine = matches!(&object.shape, Some(Shape::Mesh(mesh)) if check(mesh).is_clean());
+    let needs_mesh = is_base_fine && !object.morphs().is_empty();
+    let evaluated = evaluator.finished(steps.doc(), id);
+    if needs_mesh {
+        steps.edit(|doc| doc.make_editable(id, &evaluated))?;
+    }
+    steps.edit(|doc| doc.repair(id, &evaluated).map(drop))
 }
 
 /// Shapes that are part of the model, in all or only in the given objects.

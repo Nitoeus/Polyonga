@@ -2,6 +2,7 @@
 
 use glam::{Vec2, Vec3, vec3};
 use polyonga_geometry::decimate::{decimate, reduce};
+use polyonga_geometry::follow::follow_merged;
 use polyonga_geometry::hull::hull;
 use polyonga_geometry::topology::unique_edges;
 use polyonga_geometry::{Mesh, Shape, Uvs};
@@ -91,6 +92,29 @@ fn steps_are_like_single_ones() {
         assert_eq!(step.mesh.triangle_count(), alone.triangle_count());
         let (a, b) = (step.mesh.volume(), alone.volume());
         assert!((a - b).abs() < a * 1e-3);
+    }
+}
+
+#[test]
+fn points_know_what_they_became() {
+    // Two balls in one place, which must not take the movements of each other.
+    let mut mesh = ball();
+    let count = mesh.positions.len();
+    mesh.append(&ball());
+    let kinds = vec![0; mesh.faces.len()];
+    let way = |v: usize| if v < count { mesh.positions[v] } else { mesh.positions[v] * -2.0 };
+    let moves: Vec<Vec3> = (0..count * 2).map(way).collect();
+    for step in reduce(&mesh, &kinds, |_| false, &[1.0, 0.5, 0.1]) {
+        assert_eq!(step.into.len(), count * 2);
+        let found = &follow_merged(&mesh, &[&moves], &step.mesh, &step.into)[0];
+        let mut is_known = vec![false; step.mesh.positions.len()];
+        for (v, &new) in step.into.iter().enumerate() {
+            let new = new as usize;
+            is_known[new] = true;
+            let wanted = step.mesh.positions[new] * if v < count { 1.0 } else { -2.0 };
+            assert!(found[new].distance(wanted) < 0.1, "{v}: {} instead of {wanted}", found[new]);
+        }
+        assert!(is_known.into_iter().all(|k| k));
     }
 }
 

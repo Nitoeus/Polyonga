@@ -176,6 +176,7 @@ impl Toolbox {
             lines: &[],
             lines_on_top: &[],
             ghosts: &[],
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         let rgba = self.renderer()?.render_image(size, &frame)?;

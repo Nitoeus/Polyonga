@@ -54,6 +54,7 @@ pub fn get_catalog(args: GetCatalog, palette: &Palette) -> Result<ToolOutput, St
             "extrude": "outline [x, y], extruded along z",
             "lathe": "profile [radius, height] turned around y",
             "pipe": "path [x, y, z]",
+            "text": "solid letters in one or more lines; font is a name like Arial or an absolute path",
             "rock": "also good for foliage and clouds",
         },
         "color_slots": slots,

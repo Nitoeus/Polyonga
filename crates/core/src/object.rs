@@ -1,9 +1,12 @@
+use crate::morph::Morphs;
 use crate::painted::Painted;
 use crate::rig::{BoneId, HandWeights, Rig};
+use crate::row::Row;
 use crate::texture::{Texture, Unwrap};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use polyonga_geometry::{BooleanOp, DIRECT_SWATCH, Modifier, Shape, SharedMesh};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -158,6 +161,18 @@ pub struct Object {
     /// How much every bone moves every point, where that was painted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weights: Option<Arc<HandWeights>>,
+    /// Objects with the same number are linked copies: a change of one changes all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<u32>,
+    /// Tells which objects below linked copies belong together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<u32>,
+    /// The line that the copies in this group stand along.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<Arc<Row>>,
+    /// Other forms of the mesh, such as a smile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub morphs: Option<Arc<Morphs>>,
 }
 
 pub(crate) fn is_zero(value: &f32) -> bool {
@@ -189,6 +204,10 @@ impl Object {
             rig: None,
             follows: None,
             weights: None,
+            link: None,
+            part: None,
+            row: None,
+            morphs: None,
         }
     }
 
@@ -251,6 +270,18 @@ impl Object {
         self.modifiers.iter().filter_map(ObjectModifier::operand)
     }
 
+    /// Lets a copied object use the objects that were copied with it.
+    pub(crate) fn remap(&mut self, copies: &HashMap<ObjectId, ObjectId>) {
+        for modifier in &mut self.modifiers {
+            if let ObjectModifier::Boolean(b) = modifier {
+                b.operand = copies.get(&b.operand).copied().unwrap_or(b.operand);
+            }
+        }
+        if let Some(row) = &mut self.row {
+            Arc::make_mut(row).remap(copies);
+        }
+    }
+
     /// True when at most the shape is different.
     pub(crate) fn same_settings(&self, other: &Self) -> bool {
         // Without "..", so that a new field cannot be forgotten here.
@@ -273,6 +304,10 @@ impl Object {
             rig,
             follows,
             weights,
+            link,
+            part,
+            row,
+            morphs,
         } = self;
         (id, name, parent, visible) == (&other.id, &other.name, &other.parent, &other.visible)
             && (locked, transform, source) == (&other.locked, &other.transform, &other.source)
@@ -280,9 +315,28 @@ impl Object {
             && (modifiers, smooth) == (&other.modifiers, &other.smooth)
             && (unwrap, texture, painted) == (&other.unwrap, &other.texture, &other.painted)
             && (rig, follows, weights) == (&other.rig, &other.follows, &other.weights)
+            && (link, part, row) == (&other.link, &other.part, &other.row)
+            && *morphs == other.morphs
     }
 
-    /// True when both objects produce the same local mesh, shading and colors.
+    /// True when both are equal in what linked copies share.
+    pub(crate) fn same_form(&self, other: &Self) -> bool {
+        (self.centered, self.smooth) == (other.centered, other.smooth)
+            && self.modifiers == other.modifiers
+            && self.source == other.source
+            && self.row == other.row
+            && self.morphs == other.morphs
+            && self.shape == other.shape
+    }
+
+    /// True when both are equal in what an object inside of linked copies shares besides.
+    pub(crate) fn same_place(&self, other: &Self) -> bool {
+        (self.transform, self.visible, self.link) == (other.transform, other.visible, other.link)
+            && self.name == other.name
+    }
+
+    /// True when both objects produce the same local mesh, shading and colors while none of
+    /// their shape keys is shown.
     pub fn same_geometry(&self, other: &Self) -> bool {
         self.centered == other.centered
             && self.colors == other.colors

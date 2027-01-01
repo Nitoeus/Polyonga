@@ -7,6 +7,7 @@ use glam::{Quat, Vec3};
 /// Smaller jumps cannot be seen.
 const TURN: f32 = 0.5;
 const SHIFT: f32 = 0.002;
+const SHAPE: f32 = 0.02;
 /// Change of the speed in degrees per frame that looks like a hit.
 const JOLT: f32 = 1.5;
 /// Part of a frame over which the speed is measured.
@@ -19,6 +20,8 @@ pub struct Seam {
     pub turn: Option<(BoneId, f32)>,
     /// Meters between them.
     pub shift: Option<(BoneId, f32)>,
+    /// Difference between the values of a shape key.
+    pub shape: Option<(BoneId, f32)>,
     /// Sudden change of the speed, in degrees per frame.
     pub jolt: Option<(BoneId, f32)>,
 }
@@ -45,6 +48,10 @@ impl Clip {
                 continue;
             }
             let (end, start) = (at(self.length as f32), at(0.0));
+            if track.bone >= crate::rig::FIRST_SHAPE {
+                keep(&mut out.shape, track.bone, (end.1.x - start.1.x).abs(), SHAPE);
+                continue;
+            }
             let turn = between(end.0, start.0).length().to_degrees();
             keep(&mut out.turn, track.bone, turn, TURN);
             keep(&mut out.shift, track.bone, end.1.distance(start.1), SHIFT);

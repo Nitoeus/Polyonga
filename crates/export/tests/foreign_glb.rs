@@ -56,9 +56,13 @@ fn pictures_are_read_or_wait() {
     // The two triangles became one face again.
     assert_eq!(wanted.len(), 4);
 
+    let photos = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("core").join("tests/data");
+    let model = read(&Builder::square().picture(&std::fs::read(photos.join("turned.jpg")).unwrap()));
+    assert_eq!((model.doc.images()[0].image.size(), model.notes.len()), ([60, 40], 0));
+
     let model = read(&Builder::square().picture(&[0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]));
     let id = model.doc.objects()[0].id;
-    assert!(note(&model, "JPEG"));
+    assert!(note(&model, "could not be read"));
     assert_eq!(model.doc.objects()[0].texture, None);
     assert_eq!(model.doc.own_picture(id), None);
     // The same picture as PNG fits later.
@@ -206,7 +210,7 @@ fn deep_trees_have_a_limit() {
         glb_import::read(&file.bytes(), "x")
     };
     assert_eq!(deep(300).unwrap().doc.objects().len(), 300);
-    assert!(deep(20_000).unwrap_err().contains("more than"));
+    assert!(deep(20_000).unwrap_err().contains("inside of each other"));
 }
 
 /// Whatever is wrong in a file, reading it ends with a model or an error.
@@ -239,4 +243,21 @@ fn damaged_bytes_never_crash() {
             }
         }
     }
+}
+
+#[test]
+fn movements_that_are_listed_again_count_once() {
+    let mut file = arm();
+    let count = 200_000;
+    let times = file.floats("SCALAR", &(0..count).map(|i| i as f32 / count as f32).collect::<Vec<_>>());
+    let places = file.floats("VEC3", &vec![0.0; count * 3]);
+    let channel = json!({ "sampler": 0, "target": { "node": 2, "path": "translation" } });
+    file.add(
+        "animations",
+        json!({ "name": "again", "samplers": [{ "input": times, "output": places }], "channels": vec![channel; 5_000] }),
+    );
+    let start = std::time::Instant::now();
+    let model = read(&file);
+    assert!(model.doc.objects()[0].rig.as_ref().unwrap().clip("again").is_some());
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
 }

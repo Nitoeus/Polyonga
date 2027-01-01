@@ -12,7 +12,6 @@ use eframe::egui::{
 };
 use polyonga_core::Session;
 use polyonga_core::geometry::Brush;
-use polyonga_core::geometry::paint::PaintTool;
 use polyonga_core::geometry::rig::WeightTool;
 use polyonga_render::Light;
 
@@ -87,11 +86,9 @@ fn content(ui: &mut Ui, ed: &mut Editor, session: &Session, width: f32) {
         brushes(ui, ed, current, &choices, look, Action::SetBrush);
         return;
     }
-    if let Some(current) = ed.painting.as_ref().map(|p| p.tool) {
-        let choices = PaintTool::ALL.map(|t| (t, format!("painting.{}", t.kind())));
-        let look = Look::fit(ui, &named(&choices.clone().map(|c| c.1)), 48.0, width);
-        brushes(ui, ed, current, &choices, look, Action::SetPaintTool);
-        uv_choice(ui, ed, true);
+    if ed.painting.is_some() {
+        // The brushes are in the panel, where every one has its sentence.
+        uv_choice(ui, ed);
         return;
     }
     if ed.workspace == Workspace::Rig {
@@ -122,7 +119,7 @@ fn content(ui: &mut Ui, ed: &mut Editor, session: &Session, width: f32) {
     match ed.workspace {
         Workspace::Model => snapping(ui, ed, look, width),
         _ if ed.uv.is_open && width < NARROW => uv_switch(ui, ed, look),
-        _ if ed.uv.is_open => uv_choice(ui, ed, false),
+        _ if ed.uv.is_open => uv_choice(ui, ed),
         _ => lights(ui, ed, width),
     }
 }
@@ -137,8 +134,11 @@ fn tool_button(ui: &mut Ui, ed: &Editor, command: &Command, is_current: bool, lo
             tile(ui, &theme, command.icon, [name, tip], is_current, size)
         }
     };
+    let about = command.about(i18n);
+    let response = if about.is_empty() { response } else { response.on_hover_text(about) };
     response.clicked()
 }
+
 /// Brushes of a mode, each with its command.
 fn brushes<T: Copy + PartialEq>(
     ui: &mut Ui,
@@ -186,18 +186,12 @@ fn rig_modes(ui: &mut Ui, ed: &mut Editor, session: &Session, width: f32) {
     }
 }
 /// The model alone, or next to its flat surface.
-fn uv_choice(ui: &mut Ui, ed: &mut Editor, is_narrow: bool) {
+fn uv_choice(ui: &mut Ui, ed: &mut Editor) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
-    if is_narrow {
-        if text_button(ui, &theme, "UV", !ed.uv.hides_view) {
-            ed.uv.hides_view = !ed.uv.hides_view;
-        }
-        return;
-    }
     ui.add_space(4.0);
-    for (hides, id) in [(true, "uv.only_model"), (false, "uv.both")] {
-        if text_button(ui, &theme, i18n.t(id), ed.uv.hides_view == hides) {
-            ed.uv.hides_view = hides;
+    for (is_split, id) in [(false, "uv.only_model"), (true, "uv.both")] {
+        if text_button(ui, &theme, i18n.t(id), ed.uv.is_split == is_split) {
+            ed.uv.is_split = is_split;
         }
     }
 }
@@ -205,7 +199,7 @@ fn uv_choice(ui: &mut Ui, ed: &mut Editor, is_narrow: bool) {
 /// The same as one tool that is on or off.
 fn uv_switch(ui: &mut Ui, ed: &mut Editor, look: Look) {
     let (theme, name) = (ed.theme(), ed.i18n().t("uv.both"));
-    let is_on = !ed.uv.hides_view;
+    let is_on = ed.uv.is_split;
     let button = if let Look::Icon(size) = look {
         sized_icon_button(ui, &theme, Icon::Even, name, is_on, size)
     } else {
@@ -213,7 +207,7 @@ fn uv_switch(ui: &mut Ui, ed: &mut Editor, look: Look) {
         tile(ui, &theme, Icon::Even, [name, name], is_on, size)
     };
     if button.clicked() {
-        ed.uv.hides_view = is_on;
+        ed.uv.is_split = !is_on;
     }
 }
 

@@ -5,10 +5,15 @@ use super::format::Node;
 use glam::{Mat4, Quat, Vec3};
 use polyonga_core::Transform;
 
+/// Nodes inside of nodes.
+const MOST_LEVELS: usize = 1000;
+
 pub struct Tree {
     pub parents: Vec<Option<usize>>,
     /// All nodes, parents before their children.
     pub order: Vec<usize>,
+    /// Place of every node in this order.
+    pub rank: Vec<usize>,
     /// Places in the world.
     pub places: Vec<Mat4>,
     /// Nodes of the scene that is shown.
@@ -37,6 +42,15 @@ impl Tree {
         if order.len() != nodes.len() {
             return Err(damaged("a node is its own parent"));
         }
+        let (mut rank, mut levels) = (vec![0; nodes.len()], vec![0; nodes.len()]);
+        for (i, &node) in order.iter().enumerate() {
+            rank[node] = i;
+            levels[node] = parents[node].map_or(0, |p| levels[p] + 1);
+        }
+        // Everything asks for what is above a node.
+        if levels.iter().any(|&l| l >= MOST_LEVELS) {
+            return Err("there are too many groups inside of each other".into());
+        }
         let mut is_shown = vec![file.parts.scenes.is_empty(); nodes.len()];
         for &root in file.parts.scenes.get(file.parts.scene).into_iter().flat_map(|s| &s.nodes) {
             *is_shown.get_mut(root).ok_or_else(|| damaged("a node is missing"))? = true;
@@ -52,7 +66,7 @@ impl Tree {
                 return Err(damaged("a number is too large"));
             }
         }
-        Ok(Self { parents, order, places, is_shown })
+        Ok(Self { parents, order, rank, places, is_shown })
     }
 
     /// The node and those above it, from the bottom to the top.

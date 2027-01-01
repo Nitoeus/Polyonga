@@ -7,7 +7,7 @@ use crate::commands::Command;
 use crate::editor::Editor;
 use crate::rigging::{RigMode, TemplateKind, bone_name, turn_of};
 use crate::widgets::{
-    button_pair, card, check, name, number, row, tabs, text_field, tint_button, title, vector, wide_button,
+    button_pair, caption, card, check, name, name_field, number, row, tabs, tint_button, title, vector, wide_button,
 };
 use crate::workspace::Workspace;
 use eframe::egui::{ComboBox, RichText, Ui, vec2};
@@ -81,6 +81,7 @@ fn template(ui: &mut Ui, ed: &mut Editor, session: &Session, button: &str) {
     let is_new = button == "rig.create";
     card(ui, &theme, |ui| {
         ui.label(title(i18n.t("rig.template")));
+        caption(ui, i18n.t("tip.rig.template"));
         let kinds = [
             (TemplateKind::Person, i18n.t("rig.person")),
             (TemplateKind::Animal, i18n.t("rig.animal")),
@@ -122,11 +123,10 @@ fn joints(ui: &mut Ui, ed: &mut Editor, session: &mut Session, root: ObjectId, r
     let i18n = ed.i18n();
     if let Some(bone) = selected(ui, ed, rig) {
         ui.label(title(&bone_name(i18n, &bone.name)));
-        let mut text = bone.name.clone();
-        let field = text_field(ui, i18n.t("rig.name"), &mut text, "").on_hover_text(i18n.t("rig.name_tip"));
-        // An empty field while typing is no name yet.
-        if field.changed() && !text.trim().is_empty() {
-            let result = session.edit(|doc| doc.edit_rig(root, |rig| rig.rename_bone(bone.id, &text)));
+        let field = ui.scope(|ui| name_field(ui, i18n.t("rig.name"), root, &bone.name));
+        field.response.on_hover_text(i18n.t("rig.name_tip"));
+        if let Some(name) = field.inner {
+            let result = session.edit_apart(|doc| doc.edit_rig(root, |rig| rig.rename_bone(bone.id, &name)));
             ed.report(result);
         }
     }
@@ -169,6 +169,7 @@ fn binding(ui: &mut Ui, ed: &mut Editor, session: &mut Session, part: ObjectId, 
     let Some(object) = session.doc().get(part) else { return };
     let (label, follows, is_painted) = (object.name.clone(), object.follows, object.weights.is_some());
     ui.label(title(i18n.t("rig.binding")));
+    caption(ui, i18n.t("tip.rig.binding"));
     ui.label(RichText::new(format!("{}: {label}", i18n.t("rig.part"))).small().weak());
     let before = match (follows, is_painted) {
         (Some(_), _) => Binding::Single,

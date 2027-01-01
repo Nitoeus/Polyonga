@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | `app` | Pencere: görünüm, paneller, iletişim kutuları, ayarlar ve güncelleme |
 | `ai` | Yapay zekanın araçları, MCP sunucusu, açık pencereyle bağlantı, diğer yapay zeka programlarını bağlama ve sohbet |
 | `render` | Sahneyi çizer, farenin altındakini bulur |
-| `export` | GLB, OBJ, STL ve PNG yazar, GLB ve OBJ okur |
+| `export` | GLB, FBX, OBJ, STL ve PNG yazar, GLB ve OBJ okur |
 | `core` | Projeler, geri alma, paletler, parça paketleri ve dosyalar |
 | `geometry` | Şekiller, değiştiriciler, birleştirme ve serbest düzenleme |
 

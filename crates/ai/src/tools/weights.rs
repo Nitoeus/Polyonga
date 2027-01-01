@@ -71,6 +71,7 @@ pub(super) fn definition() -> ToolDef {
             &["id"],
         ),
     )
+    .more(&["show", "reset", "yaw", "pitch"])
 }
 
 /// Average share of every bone that moves an object.

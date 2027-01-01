@@ -52,12 +52,14 @@ pub struct Settings {
     /// Which AI answers in the chat.
     pub ai: AiSettings,
     pub check_updates: bool,
-    /// How GLB files are written.
+    /// How GLB and FBX files are written.
     pub export: Options,
     /// Shows the settings of the selected objects.
     pub inspector: bool,
     /// Groups of settings that the user closed.
     pub closed: BTreeSet<String>,
+    /// Groups that are closed at first and that the user opened.
+    pub opened: BTreeSet<String>,
     pub skipped_version: String,
     /// Offers the tour until it was finished or skipped.
     pub tour: bool,
@@ -84,6 +86,7 @@ impl Default for Settings {
             export: Options::default(),
             inspector: true,
             closed: BTreeSet::from(["prop.advanced".to_owned()]),
+            opened: BTreeSet::new(),
             skipped_version: String::new(),
             tour: false,
             recent: Vec::new(),

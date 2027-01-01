@@ -232,7 +232,7 @@ impl Turning {
 
 fn visible(ed: &mut Editor, session: &Session) -> Vec<Instance> {
     // Always in its pose, also while its bones are placed.
-    ed.evaluator.scene(session.doc()).into_iter().filter(|i| !i.is_operand).collect()
+    ed.evaluator.scene(&session.doc().at_rest()).into_iter().filter(|i| !i.is_operand).collect()
 }
 
 /// One image per direction.

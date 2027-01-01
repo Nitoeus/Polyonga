@@ -1,10 +1,13 @@
-//! Model files: writes GLB, OBJ, STL and PNG, reads GLB and OBJ.
+//! Model files: writes GLB, FBX, OBJ, STL and PNG, reads GLB, FBX and OBJ.
 
 mod collision;
 mod curve;
+pub mod fbx;
+pub mod fbx_import;
 pub mod glb;
 pub mod glb_import;
 pub mod image;
+mod keys;
 mod lod;
 mod model;
 mod names;
@@ -12,11 +15,13 @@ pub mod obj;
 pub mod obj_import;
 mod options;
 mod package;
+mod picture;
+mod skeleton;
 pub mod stl;
 
 pub use collision::Body;
 pub use glb_import::Imported;
-pub use model::{Model, Part};
+pub use model::{Key, Model, Part};
 pub use options::{Collision, Engine, MAX_LEVELS, Options, Pivot, Summary};
 pub use package::Package;
 
@@ -28,20 +33,27 @@ use std::path::Path;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     Glb,
+    Fbx,
     Obj,
     /// For 3D printing, without colors.
     Stl,
 }
 
 impl Format {
-    pub const ALL: [Self; 3] = [Self::Glb, Self::Obj, Self::Stl];
+    pub const ALL: [Self; 4] = [Self::Glb, Self::Fbx, Self::Obj, Self::Stl];
 
     pub fn extension(self) -> &'static str {
         match self {
             Self::Glb => "glb",
+            Self::Fbx => "fbx",
             Self::Obj => "obj",
             Self::Stl => "stl",
         }
+    }
+
+    /// Whether files hold everything that [`Options`] are about, and not only the surface.
+    pub fn is_complete(self) -> bool {
+        matches!(self, Self::Glb | Self::Fbx)
     }
 
     pub fn from_path(path: &Path) -> Option<Self> {
@@ -50,10 +62,11 @@ impl Format {
     }
 }
 
-/// Exports the visible model, or only `ids` with their children. The options are for GLB.
+/// Exports the visible model, or only `ids` with their children. The options are for GLB and FBX.
 pub fn export(doc: &Document, ids: Option<&[ObjectId]>, path: &Path, options: Options) -> Result<Summary, String> {
-    let format = Format::from_path(path).ok_or("the file name must end in .glb, .obj or .stl")?;
-    if format == Format::Glb {
+    let doc = &*doc.at_rest();
+    let format = Format::from_path(path).ok_or("the file name must end in .glb, .fbx, .obj or .stl")?;
+    if format.is_complete() {
         let package = Package::new(doc, ids, options)?;
         package.write(path)?;
         return Ok(package.summary());
@@ -69,24 +82,26 @@ pub fn export(doc: &Document, ids: Option<&[ObjectId]>, path: &Path, options: Op
         write_atomic(&path.with_file_name(&material_name), mtl.as_bytes())?;
         write_atomic(path, obj.as_bytes())?;
     }
-    Ok(Summary { triangles: Model::new(doc, &selection, false)?.triangles(), ..Summary::default() })
+    Ok(Summary { triangles: Model::new(doc, &selection, false, false)?.triangles(), ..Summary::default() })
 }
 
 /// Endings of the model files that [`import`] reads besides projects.
-pub const MODELS: [&str; 2] = ["glb", "obj"];
+pub const MODELS: [&str; 3] = ["glb", "fbx", "obj"];
 
-/// Reads a model that can be added to a project: a GLB or OBJ file or another project.
+/// Reads a model that can be added to a project: a GLB, FBX or OBJ file or another project.
 pub fn import(path: &Path) -> Result<Imported, String> {
     let plain = |doc| Imported { doc, notes: Vec::new() };
     let is = |extension: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension));
     if is("glb") {
         glb_import::load(path)
+    } else if is("fbx") {
+        fbx_import::load(path)
     } else if is("obj") {
         obj_import::load(path).map(plain)
     } else if is(project::EXTENSION) || is(project::OLD_EXTENSION) {
         project::load(path).map(plain)
     } else {
-        Err("the file must be a .glb or .obj model or a Polyonga project".into())
+        Err("the file must be a .glb, .fbx or .obj model or a Polyonga project".into())
     }
 }
 

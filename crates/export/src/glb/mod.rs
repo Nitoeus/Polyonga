@@ -4,15 +4,13 @@
 mod animation;
 mod material;
 mod mesh;
+mod morph;
 mod skin;
 mod writer;
 
-pub(crate) use animation::moved_bones;
-
-use crate::model::{Model, Part};
+use crate::model::{Model, Part, Piece};
 use crate::{Options, Package, Selection};
 use glam::{Mat4, Vec3};
-use mesh::Piece;
 use polyonga_core::{Document, Object, ObjectId};
 use serde_json::{Value, json};
 use writer::Writer;

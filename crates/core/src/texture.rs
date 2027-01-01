@@ -206,10 +206,11 @@ impl Document {
         shown.map_or([PAGE; 2], |p| [p.image.width, p.image.height])
     }
 
-    /// Number of objects that need a picture.
+    /// Number of objects and views that need a picture.
     pub(crate) fn users(&self, id: ImageId) -> usize {
         let shows = |o: &Object| o.texture.is_some_and(|t| t.pattern == Pattern::Image(id));
-        self.objects.iter().filter(|o| shows(o) || o.painted.as_ref().is_some_and(|p| p.picture == id)).count()
+        let objects = self.objects.iter().filter(|o| shows(o) || o.painted.as_ref().is_some_and(|p| p.picture == id));
+        objects.count() + self.references.iter().filter(|r| r.picture == id).count()
     }
 
     /// Pictures stay for undo after an object gives them up, but files do not need them.

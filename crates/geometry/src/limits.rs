@@ -2,7 +2,7 @@
 //! programs that want to tell about it can ask here first.
 
 use crate::bevel::MAX_ROUNDS;
-use crate::edit::MeshOp;
+use crate::edit::{MAX_SLIDE, MeshOp};
 use crate::modifiers::Modifier;
 use crate::shape::Shape;
 
@@ -53,6 +53,7 @@ impl Shape {
             Self::Extrude(_) => vec![length("depth"), ("taper", 0.0, ANY)],
             Self::Lathe(_) => vec![around("segments")],
             Self::Pipe(_) => vec![radius, ("end_radius", 0.0, ANY), around("sides")],
+            Self::Text(_) => vec![height, length("depth")],
             Self::Mesh(_) => Vec::new(),
         }
     }
@@ -79,6 +80,7 @@ impl MeshOp {
             Self::BevelEdges { .. } => vec![("width", 0.0, ANY), ROUNDS],
             Self::InsetFaces { together: false, .. } => vec![("amount", 0.01, 0.99)],
             Self::LoopCut { .. } => vec![("position", 0.02, 0.98)],
+            Self::SlideEdges { .. } => vec![("position", -MAX_SLIDE, MAX_SLIDE)],
             _ => Vec::new(),
         }
     }

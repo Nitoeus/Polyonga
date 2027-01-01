@@ -1,34 +1,46 @@
 //! The 3D view.
 
+mod context_menu;
 mod drag;
+mod fly;
 mod ghosts;
 mod gizmo;
 mod grip;
 mod input;
 mod knife;
+mod lining;
+mod measured_cut;
 mod measuring;
 mod mesh_input;
 mod mirror;
+mod moving;
+mod opening;
 mod outline;
 mod overlay;
 mod paint;
 mod painting;
+mod reference;
 mod rigging;
+mod scattering;
 mod sculpting;
 mod selecting;
 mod snap;
+mod typing;
 mod weighting;
 
+pub use fly::arrows_move_things;
 pub use input::ViewInput;
+pub use typing::Typing;
 
 use crate::editor::Editor;
+use crate::reference::sheets;
 use crate::theme::{self, PANEL_RADIUS, Theme};
 use eframe::egui::{self, Pos2, Rect, Sense, TextureId, Ui, pos2, vec2};
 use eframe::egui_wgpu::RenderState;
 use egui_wgpu::wgpu;
 use glam::{Mat4, Vec2, Vec3};
 use polyonga_core::{Cover, Evaluated, Instance, Palette, Picture, Session};
-use polyonga_render::{Backdrop, Camera, Frame, Light, Line, Ray, Renderer, Target};
+use polyonga_render::{Backdrop, Camera, Frame, Light, Line, Ray, Renderer, Sheet, Target};
 use std::sync::Arc;
 
 /// Converts between the screen and the scene.
@@ -78,6 +90,7 @@ struct Drawn {
     lines: Vec<Line>,
     lines_on_top: Vec<Line>,
     ghosts: Vec<(usize, Mat4)>,
+    sheets: Vec<Sheet>,
     pixels_per_point: f32,
     patches: u64,
 }
@@ -142,6 +155,7 @@ impl Viewport {
         self.input.paint(&painter, &view, ed, session, &theme);
         let edge = egui::Stroke::new(1.0, theme.panel_edge);
         painter.rect_stroke(rect, PANEL_RADIUS, edge, egui::StrokeKind::Inside);
+        context_menu::show(&response, self.input.asks_menu, ed, session);
         rect
     }
 
@@ -182,6 +196,7 @@ impl Viewport {
             lines,
             lines_on_top,
             ghosts: ghosts.iter().map(|g| (Arc::as_ptr(&g.instance.mesh) as usize, g.instance.world)).collect(),
+            sheets: sheets(ed, session.doc()),
             pixels_per_point,
             patches: self.patches,
         };
@@ -201,6 +216,7 @@ impl Viewport {
                 lines: &drawn.lines,
                 lines_on_top: &drawn.lines_on_top,
                 ghosts: self.ghosts.shown(),
+                sheets: &drawn.sheets,
                 pixels_per_point,
             };
             self.renderer.render(target, &frame);

@@ -3,7 +3,12 @@
 use serde_json::{Map, Value};
 
 /// Newest version of project files that this program can read.
-pub const NEWEST: u32 = 6;
+pub const NEWEST: u32 = 8;
+/// Version of projects with linked copies, texts or pictures to model after, but without the
+/// lines of rows and without shape keys.
+pub const LINKED: u32 = 7;
+/// Version of projects with clips, but without linked copies and pictures to model after.
+pub const MOVING: u32 = 6;
 /// Version of projects with painted weights or saved poses, but without clips.
 pub const POSED: u32 = 5;
 /// Version of projects with bones, but without all of these.

@@ -36,6 +36,7 @@ fn ghosts_are_faint_and_stay_behind_the_model() {
             lines: &[],
             lines_on_top: &[],
             ghosts: &ghosts,
+            sheets: &[],
             pixels_per_point: 1.0,
         };
         renderer.render_image([SIZE as u32; 2], &frame).unwrap()

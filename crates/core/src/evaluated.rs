@@ -4,8 +4,12 @@ use crate::object::Object;
 use glam::{Mat4, Vec3};
 use polyonga_geometry::bvh::Bvh;
 use polyonga_geometry::topology::unique_edges;
-use polyonga_geometry::{Bounds, DIRECT_SWATCH, Mesh, Normals, Uvs};
+use polyonga_geometry::{Bounds, DIRECT_SWATCH, Mesh, Normals, Shading, Uvs};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+/// Number of places to remember the box around a mesh for.
+const MOST_PLACES: usize = 2000;
 
 /// Finished mesh of one object in its local space.
 #[derive(Debug, Default)]
@@ -23,18 +27,23 @@ pub struct Evaluated {
     pub error: Option<String>,
     /// Triangles before and after the last modifier that simplifies.
     pub reduced: Option<(usize, usize)>,
-    /// The same surface at rest, for one that is bent by its bones.
+    /// The same surface at rest, for one that is bent by its bones or changed by shape keys.
     pub rest: Option<Arc<Evaluated>>,
+    /// What each shape key does to the points. Only set by [`Evaluator::finished`].
+    ///
+    /// [`Evaluator::finished`]: crate::Evaluator::finished
+    pub(crate) moves: Vec<Vec<Vec3>>,
     pub(crate) tree: OnceLock<Bvh>,
     pub(crate) edges: OnceLock<Vec<(u32, u32)>>,
-    /// Box around the mesh at the place where it was needed last.
-    pub(crate) bounds: Mutex<Option<(Mat4, Bounds)>>,
+    /// Boxes around the mesh at the places where it was needed.
+    pub(crate) bounds: Mutex<HashMap<[u32; 16], Bounds>>,
 }
 
 impl Evaluated {
     /// The mesh of an object below its modifiers, which is the one that can be edited.
     pub fn base(object: &Object) -> Self {
-        crate::eval::evaluate(&Object { modifiers: Vec::new(), smooth: 0.0, ..object.clone() }, &[], None)
+        let plain = Object { modifiers: Vec::new(), smooth: 0.0, morphs: None, ..object.clone() };
+        crate::eval::evaluate(&plain, &[], None)
     }
 
     /// A plain mesh that was shaped outside of the document, for [`Evaluator::adopt`].
@@ -52,9 +61,17 @@ impl Evaluated {
             keeps_paint: self.keeps_paint,
             error: self.error.clone(),
             reduced: self.reduced,
-            rest: Some(self.clone()),
+            rest: Some(self.rest.as_ref().unwrap_or(self).clone()),
             ..Self::default()
         }
+    }
+
+    /// The same surface with every point moved. `shading` is that of the rest.
+    pub fn moved(self: &Arc<Self>, moves: &[Vec3], shading: Option<&Shading>) -> Self {
+        let mut mesh = self.mesh.clone();
+        mesh.positions.iter_mut().zip(moves).for_each(|(p, m)| *p += *m);
+        let normals = shading.map(|s| s.normals(&mesh));
+        self.bent(mesh, normals)
     }
 
     /// Copy of the rest that something else may bend again, unless anyone still uses it.
@@ -69,17 +86,16 @@ impl Evaluated {
         self.tree.get_or_init(|| Bvh::new(&self.mesh))
     }
 
-    /// Box around the mesh in the world. Asked for in every picture, so the last one is kept.
+    /// Box around the mesh in the world. Asked for in every picture and for every linked copy,
+    /// so the last ones are kept.
     pub(crate) fn bounds_in(&self, world: Mat4) -> Bounds {
-        let mut last = self.bounds.lock().unwrap_or_else(PoisonError::into_inner);
-        match *last {
-            Some((place, bounds)) if place == world => bounds,
-            _ => {
-                let bounds = Bounds::from_points(self.mesh.positions.iter().map(|&p| world.transform_point3(p)));
-                *last = Some((world, bounds));
-                bounds
-            }
+        let mut known = self.bounds.lock().unwrap_or_else(PoisonError::into_inner);
+        if known.len() > MOST_PLACES {
+            known.clear();
         }
+        *known
+            .entry(world.to_cols_array().map(f32::to_bits))
+            .or_insert_with(|| Bounds::from_points(self.mesh.positions.iter().map(|&p| world.transform_point3(p))))
     }
 
     /// Every edge once, sorted.

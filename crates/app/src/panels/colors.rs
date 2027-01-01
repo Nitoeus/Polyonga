@@ -66,7 +66,10 @@ pub fn selected(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     let theme = ed.theme();
     let index = ed.active_swatch(session);
     let used = session.doc().objects().iter().filter(|o| o.colors.contains(&index)).count();
-    card(ui, &theme, |ui| swatch_fields(ui, ed, session, index));
+    card(ui, &theme, |ui| {
+        ui.label(title(ed.i18n().t("palette.selected")));
+        swatch_fields(ui, ed, session, index);
+    });
     let text = ed.i18n().t("palette.used").replace("{count}", &used.to_string());
     ui.label(RichText::new(text).small().weak());
     if wide_button(ui, ed.i18n().t("action.turntable")).clicked() {

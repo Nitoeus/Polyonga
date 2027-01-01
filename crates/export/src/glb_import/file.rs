@@ -1,6 +1,6 @@
 //! Opens a GLB file and reads its numbers. Nothing in it is trusted.
 
-use super::format::{Accessor, Gltf};
+use super::format::{Accessor, Gltf, Sparse};
 use glam::{Mat4, Vec3};
 
 pub type Result<T = ()> = std::result::Result<T, String>;
@@ -22,7 +22,7 @@ const KNOWN: [&str; 6] = [
 
 pub struct File {
     pub parts: Gltf,
-    bin: Vec<u8>,
+    pub bin: Vec<u8>,
 }
 
 impl File {
@@ -47,7 +47,7 @@ impl File {
             at = end;
         }
         let json = json.ok_or_else(|| damaged("its description is missing"))?;
-        let parts: Gltf = serde_json::from_slice(json).map_err(|e| damaged(&e.to_string()))?;
+        let mut parts: Gltf = serde_json::from_slice(json).map_err(|e| damaged(&e.to_string()))?;
         for name in &parts.extensions_required {
             if name.contains("compression") {
                 return Err("the model is compressed; save it again without compression".into());
@@ -56,6 +56,7 @@ impl File {
                 return Err(format!("the model needs an extension that cannot be read: {name}"));
             }
         }
+        parts.animations.retain(|a| !a.channels.is_empty());
         Ok(Self { parts, bin: bin.unwrap_or_default().to_vec() })
     }
 
@@ -70,23 +71,57 @@ impl File {
         Ok((bytes.ok_or_else(|| damaged("a view is too long"))?, view.byte_stride.filter(|&s| s > 0)))
     }
 
-    /// Calls `found` with the bytes of every value.
-    fn each(&self, accessor: &Accessor, kinds: &[(&str, usize)], mut found: impl FnMut(&[u8])) -> Result {
+    /// Calls `found` with the bytes of the first `length` values. Lists without bytes of their
+    /// own are full of zeros.
+    fn each(
+        &self,
+        accessor: &Accessor,
+        length: usize,
+        kinds: &[(&str, usize)],
+        mut found: impl FnMut(&[u8]),
+    ) -> Result {
         let kind = kinds.iter().find(|k| k.0 == accessor.r#type);
         let &(_, count) = kind.ok_or_else(|| damaged("numbers have the wrong kind"))?;
         let size = width(accessor.component_type)? * count;
-        if accessor.sparse.is_some() {
-            return Err("the model stores its numbers in a way that cannot be read".into());
-        }
-        let view = accessor.buffer_view.ok_or_else(|| damaged("numbers are missing"))?;
-        let (bytes, stride) = self.view(view)?;
-        let stride = stride.unwrap_or(size);
-        for i in 0..accessor.count {
-            let start = i.checked_mul(stride).and_then(|s| s.checked_add(accessor.byte_offset));
-            let value = start.and_then(|s| bytes.get(s..s.checked_add(size)?));
-            found(value.ok_or_else(|| damaged("numbers are missing"))?);
+        let own = accessor.buffer_view.map(|view| self.view(view)).transpose()?;
+        let others = accessor.sparse.as_ref().map(|s| self.sparse(s, accessor.count, length, size)).transpose()?;
+        let mut others = others.unwrap_or_default().into_iter().peekable();
+        let zeros = vec![0; size];
+        for i in 0..length {
+            let value = match own {
+                Some((bytes, stride)) => value_at(bytes, accessor.byte_offset, stride.unwrap_or(size), i, size)?,
+                None => &zeros[..],
+            };
+            found(others.next_if(|other| other.0 == i).map_or(value, |other| other.1));
         }
         Ok(())
+    }
+
+    /// Values that stand in place of the first `length` others, with their numbers there.
+    fn sparse(&self, list: &Sparse, count: usize, length: usize, size: usize) -> Result<Vec<(usize, &[u8])>> {
+        let ((places, _), (values, _)) = (self.view(list.indices.buffer_view)?, self.view(list.values.buffer_view)?);
+        let width = width(list.indices.component_type)?;
+        let mut out: Vec<(usize, &[u8])> = Vec::new();
+        for i in 0..list.count {
+            let place = whole(value_at(places, list.indices.byte_offset, width, i, width)?) as usize;
+            if place >= count || out.last().is_some_and(|last| last.0 >= place) {
+                return Err(damaged("numbers are in the wrong order"));
+            }
+            if place >= length {
+                break;
+            }
+            out.push((place, value_at(values, list.values.byte_offset, size, i, size)?));
+        }
+        Ok(out)
+    }
+
+    /// Makes sure that a list has bytes, so that its length is not just a claim.
+    fn is_real(accessor: &Accessor) -> Result {
+        match (accessor.buffer_view, &accessor.sparse) {
+            (Some(_), _) => Ok(()),
+            (None, Some(_)) => Err("the model stores its numbers in a way that cannot be read".into()),
+            (None, None) => Err(damaged("numbers are missing")),
+        }
     }
 
     fn accessor(&self, index: usize) -> Result<&Accessor> {
@@ -100,9 +135,14 @@ impl File {
     /// Numbers of an accessor that has one of these kinds, such as `VEC3`.
     pub fn numbers(&self, index: usize, kinds: &[(&str, usize)]) -> Result<Vec<f32>> {
         let accessor = self.accessor(index)?;
+        Self::is_real(accessor)?;
+        self.first_numbers(accessor, accessor.count, kinds)
+    }
+
+    fn first_numbers(&self, accessor: &Accessor, length: usize, kinds: &[(&str, usize)]) -> Result<Vec<f32>> {
         let mut out = Vec::new();
         let size = width(accessor.component_type)?;
-        self.each(accessor, kinds, |value| {
+        self.each(accessor, length, kinds, |value| {
             out.extend(value.chunks_exact(size).map(|n| number(n, accessor.component_type, accessor.normalized)));
         })?;
         if out.iter().any(|n| !n.is_finite() || n.abs() > 1e9) {
@@ -115,6 +155,17 @@ impl File {
         Ok(self.numbers(index, &[("VEC3", 3)])?.as_chunks::<3>().0.iter().map(|&v| Vec3::from(v)).collect())
     }
 
+    /// Ways of the first points of a shape. They may be all zero, or only tell the others.
+    pub fn moves(&self, index: usize, points: usize) -> Result<Vec<Vec3>> {
+        let accessor = self.accessor(index)?;
+        if accessor.count < points {
+            return Err(damaged("numbers are missing"));
+        }
+        let numbers = self.first_numbers(accessor, points, &[("VEC3", 3)])?;
+        // There are two zeros, which are the same place.
+        Ok(numbers.as_chunks::<3>().0.iter().map(|&v| Vec3::from(v) + Vec3::ZERO).collect())
+    }
+
     pub fn matrices(&self, index: usize) -> Result<Vec<Mat4>> {
         Ok(self.numbers(index, &[("MAT4", 16)])?.as_chunks::<16>().0.iter().map(Mat4::from_cols_array).collect())
     }
@@ -122,12 +173,23 @@ impl File {
     /// Whole numbers, which can be too large for [`Self::numbers`].
     pub fn indices(&self, index: usize, kind: (&str, usize)) -> Result<Vec<u32>> {
         let accessor = self.accessor(index)?;
+        Self::is_real(accessor)?;
         let size = width(accessor.component_type)?;
-        let whole = |n: &[u8]| n.iter().rev().fold(0, |sum, &byte| (sum << 8) | u32::from(byte));
         let mut out = Vec::new();
-        self.each(accessor, &[kind], |value| out.extend(value.chunks_exact(size).map(whole)))?;
+        self.each(accessor, accessor.count, &[kind], |value| out.extend(value.chunks_exact(size).map(whole)))?;
         Ok(out)
     }
+}
+
+/// Bytes of one value of a list that begins at `start`.
+fn value_at(bytes: &[u8], start: usize, stride: usize, i: usize, size: usize) -> Result<&[u8]> {
+    let start = i.checked_mul(stride).and_then(|s| s.checked_add(start));
+    let value = start.and_then(|s| bytes.get(s..s.checked_add(size)?));
+    value.ok_or_else(|| damaged("numbers are missing"))
+}
+
+fn whole(bytes: &[u8]) -> u32 {
+    bytes.iter().rev().fold(0, |sum, &byte| (sum << 8) | u32::from(byte))
 }
 
 fn width(component: u32) -> Result<usize> {

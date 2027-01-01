@@ -4,7 +4,7 @@ use super::bake_panel;
 use crate::actions::{Action, shapes};
 use crate::editor::Editor;
 use crate::i18n::I18n;
-use crate::widgets::{card, number, tabs, tint_button, title, wide_button};
+use crate::widgets::{caption, card, number, tabs, tint_button, title, wide_button};
 use eframe::egui::{RichText, Ui, vec2};
 use polyonga_core::geometry::Uvs;
 use polyonga_core::{ObjectId, Pattern, Session, Texture};
@@ -30,13 +30,8 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
         }
         return;
     }
-    card(ui, &theme, |ui| layout(ui, ed, session, &ids));
     card(ui, &theme, |ui| texture(ui, ed, session, &ids));
-    let size = vec2(ui.available_width(), 32.0);
-    let paint = |ui: &mut Ui| ui.add_sized(size, tint_button(&theme, ed.i18n().t("action.paint")));
-    if ui.add_enabled_ui(ids.len() == 1, paint).inner.clicked() {
-        ed.act(Action::TogglePainting);
-    }
+    card(ui, &theme, |ui| layout(ui, ed, session, &ids));
     bake_button(ui, ed);
 }
 
@@ -49,6 +44,7 @@ fn bake_button(ui: &mut Ui, ed: &mut Editor) {
 fn layout(ui: &mut Ui, ed: &mut Editor, session: &mut Session, ids: &[ObjectId]) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     ui.label(title(i18n.t("uv.layout")));
+    caption(ui, i18n.t("tip.uv.layout"));
     let first = session.doc().get(ids[0]).and_then(|o| o.unwrap);
     let mut plan = first.unwrap_or(ed.uv.plan);
     let mut is_changed = number(ui, i18n.t("uv.angle"), &mut plan.angle, 0.5, 1.0..=85.0);
@@ -101,6 +97,7 @@ fn summary(i18n: I18n, uvs: &[&Uvs]) -> String {
 fn texture(ui: &mut Ui, ed: &mut Editor, session: &mut Session, ids: &[ObjectId]) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     ui.label(title(i18n.t("texture.title")));
+    caption(ui, i18n.t("tip.texture.title"));
     let current = session.doc().get(ids[0]).and_then(|o| o.texture);
     let before = match current.map(|t| t.pattern) {
         None => Kind::Nothing,

@@ -22,7 +22,7 @@ pub struct BakeObjects {
 pub(super) fn definition() -> ToolDef {
     ToolDef::edits(
         "bake",
-        "Makes one new object out of several, with colors, paint and soft shadows in one picture. Do this last: the originals are hidden and not followed.",
+        "Makes one new object out of several, with colors, paint and soft shadows in one picture. Do this last: the originals are hidden.",
         object(
             json!({
                 "ids": ids(),
@@ -36,7 +36,7 @@ pub(super) fn definition() -> ToolDef {
             &["ids"],
         ),
     )
-    .more(&["colors", "shadow", "strength", "distance"])
+    .more(&["name", "colors", "shadow", "strength", "distance"])
 }
 
 impl Toolbox {

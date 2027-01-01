@@ -1,5 +1,6 @@
 use crate::object::{BooleanRef, Object, ObjectId, ObjectModifier, Transform};
 use crate::palette::Palette;
+use crate::reference::Reference;
 use crate::texture::Picture;
 use glam::Mat4;
 use polyonga_geometry::{BooleanOp, Shape};
@@ -8,6 +9,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 type Result<T = ()> = std::result::Result<T, String>;
+
+/// Copies are not made beyond this, because copies inside of copies grow very quickly.
+/// Files with more are refused.
+pub(crate) const MOST_OBJECTS: usize = 100_000;
 
 /// A whole project. Objects are shared, so cloning a document for undo is cheap.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -19,6 +24,8 @@ pub struct Document {
     pub(crate) next_id: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) images: Vec<Arc<Picture>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) references: Vec<Reference>,
 }
 
 impl PartialEq for Document {
@@ -29,6 +36,7 @@ impl PartialEq for Document {
         self.next_id == other.next_id
             && self.name == other.name
             && self.palette == other.palette
+            && self.references == other.references
             && self.objects.len() == other.objects.len()
             && self.objects.iter().zip(&other.objects).all(same)
             && self.images.len() == other.images.len()
@@ -38,8 +46,14 @@ impl PartialEq for Document {
 
 impl Default for Document {
     fn default() -> Self {
-        let name = "untitled".into();
-        Self { name, palette: Palette::default(), objects: Vec::new(), next_id: 1, images: Vec::new() }
+        Self {
+            name: "untitled".into(),
+            palette: Palette::default(),
+            objects: Vec::new(),
+            next_id: 1,
+            images: Vec::new(),
+            references: Vec::new(),
+        }
     }
 }
 
@@ -136,9 +150,16 @@ impl Document {
         }
         let world = self.world_matrix(id);
         let rig = self.rig_of(id).map(|r| r.0);
+        let linked = self.linked_root(id);
         // Leaving the target ends a boolean.
         self.drop_modifiers(|operand| operand == id);
         self.get_mut(id)?.parent = parent;
+        let part = self.require(id)?.part;
+        let is_taken = |o: &Arc<Object>| o.id != id && o.part == part;
+        if part.is_some() && (self.linked_root(id) != linked || self.children(parent).any(is_taken)) {
+            // It would be taken for something else there.
+            self.get_mut(id)?.part = None;
+        }
         self.leave_rig(id, rig)?;
         self.set_world_matrix(id, world)
     }
@@ -202,8 +223,12 @@ impl Document {
 
     /// Checks references after loading a file.
     pub fn validate(&mut self) -> Result {
+        if self.objects.len() > MOST_OBJECTS {
+            return Err("the project has too many objects".into());
+        }
         self.palette.validate()?;
         self.validate_textures()?;
+        self.validate_references();
         self.validate_rigs()?;
         let colors = self.palette.swatches.len();
         let mut seen = HashSet::new();
@@ -217,6 +242,10 @@ impl Document {
             if object.source.as_ref().is_some_and(|s| matches!(s.shape, Shape::Mesh(_))) {
                 Arc::make_mut(object).source = None;
             }
+            if object.row.as_ref().is_some_and(|row| object.shape.is_some() || !row.is_sound()) {
+                // The copies are all still there; only the line is lost.
+                Arc::make_mut(object).row = None;
+            }
             if !seen.insert(object.id) {
                 return Err(format!("object id {} is used twice", object.id.0));
             }
@@ -226,19 +255,20 @@ impl Document {
             if !object.transform.is_usable() {
                 return Err(format!("object '{}' has an invalid transform", object.name));
             }
-            if let Some(Shape::Mesh(mesh)) = &object.shape {
-                mesh.validate().map_err(|e| format!("object '{}': {e}", object.name))?;
+            let source = object.source.as_ref().map(|s| &s.shape);
+            for shape in object.shape.iter().chain(source) {
+                let result = match shape {
+                    Shape::Mesh(mesh) => mesh.validate(),
+                    Shape::Text(text) => text.letters.check(),
+                    _ => Ok(()),
+                };
+                result.map_err(|e| format!("object '{}': {e}", object.name))?;
             }
         }
-        for object in &self.objects {
-            if object.parent.is_some_and(|p| !seen.contains(&p)) {
-                return Err(format!("object '{}' has a missing parent", object.name));
-            }
-            // A chain longer than the object count means that parents form a loop.
-            if self.ancestors(object.id).take(self.objects.len() + 1).count() > self.objects.len() {
-                return Err(format!("object '{}' is its own parent", object.name));
-            }
+        for object in self.objects.iter_mut().filter(|o| o.morphs.is_some()) {
+            Arc::make_mut(object).validate_morphs();
         }
+        self.check_tree()?;
         let parents: HashMap<_, _> = self.objects.iter().map(|o| (o.id, o.parent)).collect();
         for object in &mut self.objects {
             let id = object.id;
@@ -247,7 +277,9 @@ impl Document {
                 Arc::make_mut(object).modifiers.retain(|m| m.operand().is_none_or(is_valid));
             }
         }
-        self.next_id = next_id;
+        // Links have their own numbers.
+        let numbers = self.objects.iter().flat_map(|o| [o.link, o.part]).flatten().max().unwrap_or(0);
+        self.next_id = next_id.max(numbers.checked_add(1).ok_or("the project has too many objects")?);
         Ok(())
     }
 }

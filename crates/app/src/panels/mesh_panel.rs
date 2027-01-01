@@ -1,11 +1,15 @@
-use super::arrange;
+use super::section::extra;
+use super::tool_cards::{cards, mesh_tools};
+use super::{arrange, choose_panel, cut_panel};
 use crate::actions::Action;
 use crate::commands::Command;
 use crate::editor::Editor;
 use crate::i18n::I18n;
 use crate::mesh_edit::Element;
 use crate::theme::{Theme, bold};
-use crate::widgets::{card, check, delete_button, number, tabs, tile, tint_button, title, wide_button};
+use crate::widgets::{
+    about_tool, caption, card, check, delete_button, number, slider, tabs, tile, tint_button, title, wide_button,
+};
 use eframe::egui::{Align, Label, Layout, RichText, Ui, vec2};
 use polyonga_core::Session;
 use polyonga_core::geometry::Axis;
@@ -17,7 +21,8 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     let (i18n, theme) = (ed.i18n(), ed.theme());
     let Some(edit) = &ed.mesh_edit else { return };
     let Some(mesh) = edit.mesh(session.doc()) else { return };
-    let (id, element, is_cutting) = (edit.id, edit.element, edit.knife.is_some());
+    let (id, element) = (edit.id, edit.element);
+    let (has_knife, has_cut) = (edit.knife.is_some(), edit.cut.is_some());
     let selected = !edit.is_empty();
     let info =
         format!("{} {} · {} {}", mesh.positions.len(), i18n.t("mesh.verts"), mesh.faces.len(), i18n.t("mesh.faces"));
@@ -39,34 +44,48 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
             }
         }
     });
-    if is_cutting {
+    if has_knife {
         knife(ui, ed, session);
+        return;
+    }
+    if has_cut {
+        cut_panel::show(ui, ed, session);
         return;
     }
     if session.doc().get(id).is_some_and(|o| !o.modifiers.is_empty()) {
         ui.label(RichText::new(i18n.t("mesh.below_modifiers")).small().weak());
     }
+    let copies = session.doc().linked_with(id).len();
+    if copies > 1 {
+        let text = format!("{} {}", copies - 1, i18n.t("link.edited"));
+        ui.label(RichText::new(text).small().color(theme.accent));
+    }
+    // Close to the top, because it is what the arrow in the view belongs to.
+    last_step(ui, ed, session);
     card(ui, &theme, |ui| {
-        for (i, (group, ids)) in tools(element).iter().enumerate() {
-            if i > 0 {
-                ui.add_space(2.0);
-            }
-            ui.label(title(i18n.t(group)));
-            tiles(ui, ed, session, ids, element);
+        if !selected {
+            let need = match element {
+                Element::Vertex => "need.points",
+                Element::Edge => "need.edges",
+                Element::Face => "need.faces",
+            };
+            ui.label(RichText::new(i18n.t(need)).color(theme.accent));
         }
-        ui.add_space(4.0);
+        let [main, more] = mesh_tools(element);
+        cards(ui, ed, session, main);
+        if extra(ui, ed, "mesh.more") {
+            cards(ui, ed, session, more);
+        }
         if ui.add_enabled_ui(selected, |ui| delete_button(ui, &theme, i18n.t("action.delete"))).inner.clicked() {
             ed.act(Action::Delete);
         }
-        if element == Element::Edge {
-            ui.label(RichText::new(i18n.t("mesh.hint")).small().weak());
-        }
     });
-    last_step(ui, ed, session);
+    choose_panel::show(ui, ed, session, element);
     symmetry(ui, ed, session);
     if let Some(edit) = &mut ed.mesh_edit {
         card(ui, &theme, |ui| {
             check(ui, &theme, &mut edit.is_soft, i18n.t("mesh.soft"));
+            caption(ui, i18n.t("tip.mesh.soft"));
             if edit.is_soft {
                 number(ui, i18n.t("param.radius"), &mut edit.radius, 0.01, 0.01..=100.0);
             }
@@ -77,52 +96,6 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     }
 }
 
-/// Tools by what they are for.
-fn tools(element: Element) -> &'static [(&'static str, &'static [&'static str])] {
-    match element {
-        Element::Vertex => {
-            &[("mesh.group_form", &["mesh.bevel", "mesh.merge"]), ("mesh.group_cut", &["mesh.connect", "mesh.knife"])]
-        }
-        Element::Edge => &[
-            ("mesh.group_form", &["mesh.extrude", "mesh.bevel", "mesh.bridge", "mesh.fill"]),
-            ("mesh.group_cut", &["mesh.loop_cut", "mesh.knife"]),
-            ("mesh.group_edge", &["mesh.sharp", "mesh.select_loop"]),
-        ],
-        Element::Face => &[
-            (
-                "mesh.group_form",
-                &["mesh.extrude", "mesh.inset", "mesh.inset_together", "mesh.bevel", "mesh.bridge", "mesh.flip"],
-            ),
-            ("mesh.group_cut", &["mesh.subdivide", "mesh.knife"]),
-        ],
-    }
-}
-
-/// Tools with icon and name, three in a row where there is room.
-fn tiles(ui: &mut Ui, ed: &mut Editor, session: &Session, ids: &[&str], element: Element) {
-    let (i18n, theme) = (ed.i18n(), ed.theme());
-    let columns = ((ui.available_width() + GAP) / (72.0 + GAP)).floor().clamp(2.0, 3.0);
-    let size = vec2(((ui.available_width() - GAP * (columns - 1.0)) / columns).floor(), 52.0);
-    for line in ids.chunks(columns as usize) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
-            for id in line {
-                let command = Command::get(id);
-                let is_corner = element == Element::Vertex && command.id == "mesh.bevel";
-                let text = i18n.t(if is_corner { "mesh.cut_corner" } else { command.id });
-                let missing = command.needs.missing(ed, session);
-                let add = |ui: &mut Ui| tile(ui, &theme, command.icon, [text, text], false, size);
-                let mut response = ui.add_enabled_ui(missing.is_none(), add).inner;
-                if let Some(reason) = missing {
-                    response = response.on_disabled_hover_text(i18n.t(reason));
-                }
-                if response.clicked() {
-                    ed.act((command.action)(ed, session));
-                }
-            }
-        });
-    }
-}
 /// Name of an edit mode and the button that ends it.
 pub(super) fn done_bar(ui: &mut Ui, ed: &Editor, name: &str) -> bool {
     let (i18n, theme) = (ed.i18n(), ed.theme());
@@ -140,6 +113,7 @@ pub(super) fn done_bar(ui: &mut Ui, ed: &Editor, name: &str) -> bool {
 
 pub(super) fn symmetry_tabs(ui: &mut Ui, i18n: I18n, theme: &Theme, axis: &mut Option<Axis>) {
     ui.label(title(i18n.t("mesh.symmetry")));
+    caption(ui, i18n.t("tip.mesh.symmetry"));
     let names = [(None, i18n.t("mesh.symmetry_off")), (Some(Axis::X), "X"), (Some(Axis::Y), "Y"), (Some(Axis::Z), "Z")];
     tabs(ui, theme, axis, &names);
 }
@@ -175,7 +149,8 @@ fn knife(ui: &mut Ui, ed: &mut Editor, session: &Session) {
     let cut = Command::get("mesh.knife_cut");
     let is_ready = cut.needs.missing(ed, session).is_none();
     card(ui, &theme, |ui| {
-        ui.label(title(i18n.t("mesh.knife")));
+        let knife = Command::get("mesh.knife");
+        about_tool(ui, &theme, knife.id, knife.icon, knife.name(i18n), knife.about(i18n));
         ui.label(RichText::new(i18n.t("mesh.knife_hint")).small().weak());
         if ed.mesh_edit.as_ref().is_some_and(|e| e.symmetry.is_some()) {
             ui.label(RichText::new(i18n.t("mesh.knife_one_side")).small().weak());
@@ -200,8 +175,16 @@ fn last_step(ui: &mut Ui, ed: &mut Editor, session: &mut Session) {
     let mut changed = false;
     card(ui, &theme, |ui| {
         ui.label(title(i18n.t("mesh.last")));
+        caption(ui, i18n.t("tip.mesh.last"));
+        let is_part = adjust.is_part();
         if let Some((key, value, range)) = adjust.value() {
-            changed |= number(ui, i18n.t(key), value, 0.01, range);
+            if is_part {
+                let mut percent = (*value * 100.0).round();
+                changed |= slider(ui, i18n.t(key), &mut percent, range.start() * 100.0..=range.end() * 100.0);
+                *value = percent / 100.0;
+            } else {
+                changed |= number(ui, i18n.t(key), value, 0.01, range);
+            }
         }
         if let Some((rounds, range)) = adjust.rounds() {
             changed |= number(ui, i18n.t("param.rounds"), rounds, 0.05, range);

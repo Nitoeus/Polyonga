@@ -2,6 +2,7 @@
 
 use crate::actions::Action;
 use crate::editor::{Editor, Tool};
+use crate::reference::movable;
 use crate::rigging::RigMode;
 use crate::tour::examples;
 use crate::workspace::Workspace;
@@ -42,8 +43,16 @@ pub fn welcome(ui: &egui::Ui, ed: &mut Editor, rect: Rect) {
 pub fn hint(ui: &egui::Ui, ed: &Editor, session: &Session) -> &'static str {
     if ui.input(|i| !i.raw.hovered_files.is_empty()) {
         "hint.drop"
+    } else if ed.typing.is_open {
+        "hint.typing"
     } else if ed.placing.is_some() {
         "hint.placing"
+    } else if ed.hole.is_some() {
+        "hint.hole"
+    } else if ed.scatter.is_some() {
+        "hint.scatter"
+    } else if let Some(tool) = &ed.along {
+        if tool.adds { "hint.along" } else { "hint.edit_row" }
     } else if ed.tool == Tool::Measure {
         "hint.measure"
     } else if ed.workspace == Workspace::Rig {
@@ -62,12 +71,22 @@ pub fn hint(ui: &egui::Ui, ed: &Editor, session: &Session) -> &'static str {
         if painting.tool == PaintTool::Fill { "hint.painting_fill" } else { "hint.painting" }
     } else if ed.mesh_edit.as_ref().is_some_and(|e| e.knife.is_some()) {
         "hint.knife"
+    } else if ed.mesh_edit.as_ref().is_some_and(|e| e.cut.is_some()) {
+        "hint.cut"
+    } else if ed.mesh_edit.as_ref().and_then(|e| e.adjust.as_ref()).is_some_and(|a| a.grip.is_some()) {
+        "hint.amount"
     } else if ed.mesh_edit.is_some() {
         "hint.mesh"
     } else if ed.tool == Tool::Paint {
         "hint.paint"
     } else if ed.tool == Tool::Pick {
         "hint.pick"
+    } else if ed.tool == Tool::Canvas {
+        "hint.canvas"
+    } else if movable(ed, session).is_some() {
+        "hint.reference"
+    } else if ed.repeat.is_offered(session) {
+        "hint.repeat"
     } else {
         "hint.view"
     }

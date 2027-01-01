@@ -5,6 +5,7 @@ use polyonga_core::geometry::paint::{Area, Paint, PaintTool, Painter, Spot};
 use polyonga_core::geometry::{Axis, Plane};
 use polyonga_core::palette::Rgb;
 use polyonga_core::{Document, Evaluated, Evaluator, ObjectId, Pattern, Picture, Session, Texture, Unwrap};
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 pub struct Painting {
@@ -30,6 +31,8 @@ pub(crate) struct Body {
     pub world: Mat4,
     pub mesh: Arc<Evaluated>,
     unit: Vec3,
+    /// Longest side in meters.
+    size: f32,
     /// Picture of the object in the project.
     pub picture: Arc<Picture>,
     pub on_card: Copy,
@@ -85,11 +88,13 @@ impl Body {
     fn new(doc: &Document, id: ObjectId, evaluator: &mut Evaluator) -> Result<Self, String> {
         let mesh = evaluator.object(doc, id);
         let picture = canvas(doc, id).ok_or("the object has no picture to paint on")?.clone();
+        let unit = doc.unit_lengths(id);
         let copy = || Copy { picture: picture.clone(), changes: None, rows: (0, 0) };
         Ok(Self {
             painter: doc.painter(id, &mesh)?,
             world: doc.world_matrix(id),
-            unit: doc.unit_lengths(id),
+            unit,
+            size: (mesh.mesh.bounds().size() * unit).max_element(),
             mesh,
             on_card: copy(),
             in_uv_view: copy(),
@@ -122,12 +127,11 @@ impl Painting {
         session.edit(|doc| doc.begin_paint(id, plan, evaluator))?;
         session.selection = vec![id];
         let body = Body::new(session.doc(), id, evaluator)?;
-        let size = body.mesh.mesh.bounds().size() * body.unit;
         Ok(Self {
             id,
             tool: PaintTool::default(),
             color,
-            radius: (size.max_element() * 8.0).round().max(1.0) / 100.0,
+            radius: (body.size * 8.0).round().max(1.0) / 100.0,
             strength: 1.0,
             softness: 0.4,
             symmetry: None,
@@ -156,6 +160,12 @@ impl Painting {
         let Ok(body) = Body::new(doc, self.id, evaluator) else { return false };
         self.body = body;
         true
+    }
+
+    /// Radii that make sense for the object.
+    pub fn sizes(&self) -> RangeInclusive<f32> {
+        let least = (self.body.size * 0.005).max(0.001);
+        least..=self.body.size.max(least * 10.0)
     }
 
     pub fn set_symmetry(&mut self, axis: Option<Axis>) {

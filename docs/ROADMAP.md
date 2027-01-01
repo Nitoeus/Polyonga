@@ -11,7 +11,7 @@ Each phase starts with a short plan and mockups, and ends with build, clippy, te
 |---|---|
 | Shapes | 18 pickers, 17 parametric shapes and free meshes; all closed in tests |
 | Modifiers | 9, non-destructive; booleans keep their operands editable |
-| Mesh editing | Points, edges, faces; extrude, inset, bevel, bridge, fill, knife, loop cut, connect, merge, subdivide, flip, delete, paint, soft selection, symmetry, align |
+| Mesh editing | Points, edges, faces; extrude, inset, bevel, bridge, fill, knife, loop cut, edge slide, connect, merge, subdivide, flip, delete, paint, soft selection, symmetry, align |
 | Color | One palette per project, up to 256 swatches with color, metal, roughness and glow |
 | Files | JSON project (format version 1), GLB, OBJ, STL, PNG and sprite strips; reads OBJ |
 | Safety | Atomic writes, 200 undo steps, a recovery copy every 45 s, offered after a crash |
@@ -152,7 +152,7 @@ Done when:
 ### Phase 3: Color and look (L)
 
 - **3a Materials and light (done):** opacity as a new swatch value, ready-made surfaces, lighting presets, turntable as animated PNG; `save_picture` as the 25th MCP tool.
-- **3b UVs and textures (done):** automatic UVs for every shape, computed again when it changes; a view of the flat surface that shows stretching; checker and PNG textures in the view, in projects (binary container) and in GLB; `unwrap` and `set_texture` as MCP tools 26 and 27. Not possible yet: moving pieces by hand, JPEG pictures, textures in OBJ files and in parts.
+- **3b UVs and textures (done):** automatic UVs for every shape, computed again when it changes; a view of the flat surface that shows stretching; checker and PNG textures in the view, in projects (binary container) and in GLB; `unwrap` and `set_texture` as MCP tools 26 and 27. Not possible yet: moving pieces by hand, textures in OBJ files and in parts.
 - **3c Painting (done):** brush, fill, smooth and erase directly on the model with symmetry; paint keeps its place while points move and is carried over when faces change; undo keeps only changed parts of the picture; file format 3 for painted projects; `paint` as the 28th MCP tool. Not possible yet: painting in the flat view, layers.
 - **3c Baking (done):** colors, textures and paint of several objects in one picture, with ray-traced corner shadows; runs in the background with progress and cancel; `bake` as the 29th MCP tool. 60 shapes take 1.5 s at 1024 and 5.8 s at 2048 pixels in a release build. Not possible yet: normal maps, metal and roughness in the picture.
 - Textures as an option of a material.
@@ -194,8 +194,9 @@ Done when:
 
 - **6a Skeletons and clips in GLB (done):** bones as nodes in meters, up to four weights per point, every clip as an animation; curves are measured at every frame and reduced to the keys they need, with less than 0.05 degrees and 0.1 mm of error per bone; every clip sets the same bones, so nothing stays behind from the one before; a choice in the menu and in `export_model` that writes the current pose instead. The Khronos validator finds no errors, and Blender 5.2 shows the same poses within 0.8 mm. Parts of a model keep their names, but not their groups. Not possible yet: telling games which clips repeat.
 - **6b Game engines (done):** a window for GLB files with a preview of everything in them; one merged mesh with colors as materials (one per model with a skeleton); up to three further files with half of the triangles each, because no format for several versions in one file works in all engines; box and convex collision shapes with at most 64 corners, for the whole model or for each part, invisible in programs that do not know them; origin, scale and names for Unity, Unreal and Godot, where Godot also learns which clips repeat; the same choices in `export_model`. The Khronos validator finds no errors, and Blender 5.2 shows the right sizes. Unity 6000.7 with glTFast 6.22 shows the same sizes and colors, plays the clips within 0.6 mm, and accepts all hulls as convex colliders; it repeats every clip. Not tried in Unreal and Godot yet. Versions for far away lose small boxes when there are few triangles to begin with.
-- **6c Import (done):** GLB files with shapes, groups, colors, PNG textures on their own layout, skeletons, weights and clips, through the menu, by dropping them on the window and in `import_model`; flat pairs of triangles become faces with four corners again; a message and `notes` in the answer name what was left out. No new packages. Our own files come back with the same shapes, colors, layouts, bones and clips, with movements within 2 mm. Files from Blender 5.2 with turned and scaled skeletons match within 0.8 mm at whole frames and 2.7 mm between them. Thousands of damaged files end in a model or an error, never in a crash. Not possible yet: JPEG textures, normal and metal maps, vertex colors, shape keys, movements without a skeleton, compressed files, sparse numbers and `.gltf` with separate files. Normals are approximated on objects that are smooth around sharp corners, clips get many keys, and textures always repeat.
-- **FBX options:** see section 7. Recommendation: no FBX code; Blender converts FBX to GLB.
+- **6c Import (done):** GLB files with shapes, groups, colors, PNG textures on their own layout, skeletons, weights and clips, through the menu, by dropping them on the window and in `import_model`; flat pairs of triangles become faces with four corners again; a message and `notes` in the answer name what was left out. No new packages. Our own files come back with the same shapes, colors, layouts, bones and clips, with movements within 2 mm. Files from Blender 5.2 with turned and scaled skeletons match within 0.8 mm at whole frames and 2.7 mm between them. Thousands of damaged files end in a model or an error, never in a crash. Not possible yet: normal and metal maps, vertex colors, shape keys, movements without a skeleton, compressed files, sparse numbers and `.gltf` with separate files. Normals are approximated on objects that are smooth around sharp corners, clips get many keys, and textures always repeat.
+- **6d FBX export (done):** binary files of version 7.4 with everything that GLB files hold, from a writer of our own without new packages; the same window, engine settings and choices in `export_model`. Both readers of Blender 5.2 show the right sizes and the clips within 0.8 mm; the newer one ignores opacity and metal in files that Blender did not write itself. Not tried in Unity, Unreal and Godot yet. 
+- **6e FBX import (done):** binary files from version 7.0 on, with shapes, colors, PNG and JPEG textures, skeletons, weights and clips. Our own files come back the same, with movements within 3 mm. One scene, saved by Blender 5.2 as GLB and as FBX in five ways (units, axes, triangles), matches within 0.1 mm at rest and in its clips; `foreign_fbx.py` makes these files. Files of Maya, 3ds Max and Mixamo were not tried yet. See section 7 for what is left out.
 
 Done when:
 
@@ -264,22 +265,19 @@ Done when:
 | 1 million triangles at 60 fps | BVH and partial uploads; measured in Phase 8. Indexed GPU meshes were not needed |
 | Automatic weights are poor for unusual shapes | Rigid parts and weight painting as a way out |
 | MCP grows and costs more tokens | Tools grouped by task, measured size in a test |
-| FBX is closed and complex | GLB stays the main format; Blender converts FBX |
+| FBX is closed and complex | GLB stays the main format; files that cannot be read go through Blender |
 
 ## 7. Dependencies
 
-Phases 1 and 2 are planned without new packages. Possible later requests, each asked for separately with its license checked: a JPEG decoder for imported textures and FBX. The GLB reader of Phase 6 needed none.
+Phases 1 and 2 needed no new packages, and neither did the GLB reader of Phase 6. Three small ones in pure Rust came later, each approved on its own:
 
-Ways to read FBX, compared on 2026-12-30:
+| Package | License | For |
+|---|---|---|
+| `zune-jpeg` | MIT, Apache-2.0 or Zlib | Opening JPEG pictures |
+| `skrifa` | MIT or Apache-2.0 | Outlines of letters for 3D text |
+| `flate2` | MIT or Apache-2.0 | Packed lists in FBX files; pictures already used it |
 
-| Way | License | For | Against |
-|---|---|---|---|
-| Convert to GLB in Blender | Nothing is added | Works today, with skeletons and clips | One more step and another program |
-| `ufbx`, a C library in one file | MIT, by choice | Reads meshes, skins and animations | Needs a C compiler for every build and unsafe code; reads files that nobody checked in C |
-| `fbxcel`, `fbxcel-dom` | MIT or Apache-2.0 | Pure Rust | Last releases in 2022 and 2023; binary files only; skins and clips would be our work |
-| FBX SDK of Autodesk | Closed, limits passing it on | The original | Large, not free software, needs bindings of our own |
-
-If many users ask for it, `ufbx` is the best candidate.
+FBX files are read by our own code, which turns them into the form of a GLB file and leaves the rest to that reader. This needs no C compiler and no closed SDK. Not read: files written as text and changes of the form (shape keys).
 
 ## 8. Decisions
 

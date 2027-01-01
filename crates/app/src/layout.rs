@@ -96,14 +96,20 @@ impl App {
             rect.max.y = panels::palette(ui.ctx(), ed, session, rect).top();
         }
         rect.max.y -= 8.0;
-        if session.doc().objects().is_empty() && ed.placing.is_none() && ed.tour.is_none() {
+        if session.doc().objects().is_empty()
+            && session.doc().references().is_empty()
+            && ed.placing.is_none()
+            && ed.tour.is_none()
+        {
             welcome(ui, ed, rect);
         }
         let tools = panels::tools(ui.ctx(), ed, session, rect);
         if !panels::has_inspector(ed) {
             panels::inspector_button(ui.ctx(), ed, rect);
         }
+        panels::alone_bar(ui.ctx(), ed, rect);
         let below_tools = rect.with_min_y(tools + 8.0);
+        panels::morph_bar(ui.ctx(), ed, session, below_tools);
         let card = tour::show(ui.ctx(), ed, session, below_tools);
         panels::quick_bar(ui.ctx(), ed, session, &view, below_tools, card);
         rect

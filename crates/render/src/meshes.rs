@@ -13,6 +13,10 @@ use std::sync::Arc;
 /// Renders until an unused mesh is dropped.
 const LIFETIME: u64 = 240;
 
+/// Bytes of unused meshes that may stay. Every step of a drag makes another mesh, and hundreds
+/// of large ones would fill the graphics card.
+const SPARE: u64 = 64 << 20;
+
 /// Changed faces that are closer than this in the list are written together.
 const GAP: u32 = 64;
 
@@ -49,6 +53,16 @@ impl Meshes {
     pub fn begin(&mut self) {
         self.clock += 1;
         self.known.retain(|_, m| self.clock - m.last_used < LIFETIME);
+        let unused = self.known.iter().filter(|(_, m)| m.last_used + 1 < self.clock);
+        let mut unused: Vec<_> = unused.map(|(&key, m)| (m.last_used, key, m.buffer.size())).collect();
+        unused.sort_unstable_by_key(|u| std::cmp::Reverse(u.0));
+        let mut kept = 0;
+        for (_, key, size) in unused {
+            kept += size;
+            if kept > SPARE {
+                self.known.remove(&key);
+            }
+        }
     }
 
     /// Buffer with its number of vertices.

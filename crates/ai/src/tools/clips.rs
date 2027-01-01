@@ -29,10 +29,25 @@ pub(super) fn describe(rig: &Rig, clip: &Clip) -> Value {
     }
     let mut out =
         json!({ "name": clip.name, "length": clip.length, "rate": clip.rate, "loops": clip.loops, "keys": tracks });
+    let shapes = shapes(rig, clip);
+    if !shapes.is_empty() {
+        out["shapes"] = shapes.into();
+    }
     if clip.loops {
         out["seam"] = seam(rig, clip);
     }
     out
+}
+
+/// Values of the shape keys that the clip moves, by their names.
+fn shapes(rig: &Rig, clip: &Clip) -> Map<String, Value> {
+    let tracks = rig.shapes().iter().filter_map(|shape| Some((shape, clip.track(shape.id)?)));
+    let keys = tracks.map(|(shape, track)| {
+        let keys = track.keys().iter();
+        let keys = keys.map(|k| json!({ "frame": k.frame, "value": k.shift.x, "easing": k.easing.kind() }));
+        (shape.name.clone(), keys.collect())
+    });
+    keys.collect()
 }
 
 /// What can be seen where the clip repeats.
@@ -42,10 +57,15 @@ fn seam(rig: &Rig, clip: &Clip) -> Value {
         return json!("smooth");
     }
     let mut out = Map::new();
-    for (kind, worst) in [("degrees", seam.turn), ("meters", seam.shift), ("speed", seam.jolt)] {
-        if let Some((bone, value)) = worst {
-            let name = rig.get(bone).map(|b| b.name.as_str());
-            out.insert(kind.into(), json!({ "bone": name, "value": (value * 1000.0).round() / 1000.0 }));
+    let worst = [
+        ("degrees", "bone", seam.turn),
+        ("meters", "bone", seam.shift),
+        ("speed", "bone", seam.jolt),
+        ("shape", "shape_key", seam.shape),
+    ];
+    for (kind, what, worst) in worst {
+        if let Some((track, value)) = worst {
+            out.insert(kind.into(), json!({ what: rig.name_of(track), "value": (value * 1000.0).round() / 1000.0 }));
         }
     }
     out.into()

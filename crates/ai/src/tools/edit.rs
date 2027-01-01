@@ -1,8 +1,9 @@
-use super::{ToolOutput, Toolbox, limits};
+use super::{ToolOutput, Toolbox, limits, shape_keys};
 use glam::Vec3;
 use polyonga_core::geometry::{BooleanOp, Modifier, Shape};
 use polyonga_core::{ObjectId, ObjectModifier, ObjectSpec};
 use serde::{Deserialize, Deserializer};
+use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +34,10 @@ struct Update {
     modifiers: Option<Vec<Modifier>>,
     smooth: Option<f32>,
     visible: Option<bool>,
+    linked: Option<bool>,
+    /// Values of shape keys by their names.
+    #[serde(default)]
+    shape_values: BTreeMap<String, f32>,
     /// Outer `None`: unchanged. Inner `None`: move to the top level.
     #[serde(default, deserialize_with = "present")]
     parent: Option<Option<ObjectId>>,
@@ -54,6 +59,8 @@ pub struct Duplicate {
     ids: Vec<ObjectId>,
     #[serde(default)]
     offset: Vec3,
+    #[serde(default)]
+    linked: bool,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +116,12 @@ impl Toolbox {
         let result = self.edit(|doc| {
             for update in args.updates {
                 let id = update.id;
+                match update.linked {
+                    Some(true) => return Err("duplicate_objects makes linked copies".into()),
+                    // First, so that the copies do not follow what comes next.
+                    Some(false) => doc.unlink(&[id])?,
+                    None => {}
+                }
                 if let Some(parent) = update.parent {
                     doc.reparent(id, parent)?;
                 }
@@ -119,8 +132,12 @@ impl Toolbox {
                 doc.set_transform(id, transform)?;
                 let names = update.color.into_iter().chain(update.colors.into_iter().flatten());
                 let colors = names.map(|c| doc.palette.resolve(&c)).collect::<Result<Vec<_>, _>>()?;
+                shape_keys::set_values(doc, id, &update.shape_values)?;
                 let object = doc.get_mut(id)?;
                 if update.shape.is_some() {
+                    if !update.shape_values.is_empty() {
+                        return Err("a new shape has no shape keys; change either shape or shape_values".into());
+                    }
                     if object.is_group() {
                         return Err(format!("object {} is a group and cannot get a shape", id.0));
                     }
@@ -157,7 +174,7 @@ impl Toolbox {
 
     pub(super) fn duplicate_objects(&mut self, args: Duplicate) -> Result<ToolOutput, String> {
         let ids = self.edit(|doc| {
-            let ids = doc.duplicate(&args.ids)?;
+            let ids = if args.linked { doc.duplicate_linked(&args.ids) } else { doc.duplicate(&args.ids) }?;
             for &id in &ids {
                 let mut transform = doc.require(id)?.transform;
                 transform.position += args.offset;

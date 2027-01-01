@@ -124,7 +124,7 @@ fn nothing_to_export_is_an_error() {
     doc.boolean(a, b, BooleanOp::Subtract).unwrap();
     assert!(Selection::new(&doc, Some(&[b])).is_err());
     assert!(Selection::new(&doc, Some(&[ObjectId(77)])).is_err());
-    assert!(export(&doc, None, &path.with_extension("fbx"), Options::default()).is_err());
+    assert!(export(&doc, None, &path.with_extension("dae"), Options::default()).is_err());
 }
 
 #[test]

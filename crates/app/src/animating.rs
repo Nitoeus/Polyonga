@@ -4,7 +4,7 @@ use crate::editor::Editor;
 use crate::rigging::RigMode;
 use crate::timeline::Timeline;
 use crate::workspace::Workspace;
-use polyonga_core::{Clip, KeyId, ObjectId, Rig, Session};
+use polyonga_core::{Clip, Document, KeyId, ObjectId, Rig, Session};
 use std::sync::Arc;
 
 type Result<T = ()> = std::result::Result<T, String>;
@@ -103,6 +103,16 @@ impl Animating {
     }
 }
 
+/// Writes values of shape keys into a frame of a clip.
+fn key_shapes(doc: &mut Document, root: ObjectId, clip: &str, frame: u32, shapes: &[(String, f32)]) -> Result {
+    let names = doc.morph_names(root);
+    let own: Vec<f32> = shapes.iter().map(|(name, _)| names.get(name.as_str()).copied().unwrap_or(0.0)).collect();
+    doc.edit_rig(root, |rig| {
+        let mut values = shapes.iter().zip(own);
+        values.try_for_each(|((name, value), own)| rig.key_shape_from(clip, frame, name, *value, own))
+    })
+}
+
 impl Editor {
     /// Clip that is shown and changed, with its skeleton.
     pub fn chosen_clip(&self, session: &Session) -> Option<(ObjectId, Arc<Rig>, Arc<Clip>)> {
@@ -161,7 +171,8 @@ impl Editor {
         let mut pose = Rig::clone(&shown);
         let out = change(&mut pose)?;
         let mut bones = shown.changed_bones(&pose);
-        if bones.is_empty() && !is_whole {
+        let shapes = shown.changed_shapes(&pose);
+        if bones.is_empty() && shapes.is_empty() && !is_whole {
             return Ok(out);
         }
         let frame = self.animating.frame;
@@ -176,7 +187,8 @@ impl Editor {
             doc.edit_rig(root, |rig| {
                 rig.key_start(&clip.name, &shown, &bones)?;
                 rig.key_bones(&clip.name, frame as u32, &pose, &bones)
-            })
+            })?;
+            key_shapes(doc, root, &clip.name, frame as u32, &shapes)
         })?;
         Ok(out)
     }
@@ -188,11 +200,17 @@ impl Editor {
         let (_, _, clip) = self.chosen_clip(session).ok_or(NO_CLIP)?;
         let mut bones = pose.bones_of(&clip);
         bones.extend(self.rigging.bone);
-        if bones.is_empty() {
+        // Values that were moved without becoming keys yet.
+        let shapes: Vec<(String, f32)> =
+            pose.shapes().iter().filter_map(|s| Some((s.name.clone(), s.value?))).collect();
+        if bones.is_empty() && shapes.is_empty() {
             bones = pose.bones().iter().map(|b| b.id).collect();
         }
         let frame = self.animating.frame as u32;
-        session.edit(|doc| doc.edit_rig(root, |rig| rig.key_bones(&clip.name, frame, &pose, &bones)))
+        session.edit(|doc| {
+            doc.edit_rig(root, |rig| rig.key_bones(&clip.name, frame, &pose, &bones))?;
+            key_shapes(doc, root, &clip.name, frame, &shapes)
+        })
     }
 
     /// Changes the chosen clip.
